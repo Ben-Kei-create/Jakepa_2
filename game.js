@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.6.9
+// ジャン・マネー 試作 v0.7.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -42,7 +42,7 @@ const UP = [
   {k: 'prize', name: '基本賞金', hint: '当たったときのもとの額', max: 100, val: l => Math.floor(5 * 1.35 ** l), show: v => fmt(v) + 'J', price: l => Math.floor(20 * 1.55 ** l)},
   {k: 'fight', name: 'ファイトマネー', hint: '1回ごとにかならず入る額', max: 100, val: l => Math.floor((1 + l) * 1.06 ** l), show: v => fmt(v) + 'J', price: l => Math.floor(25 * 1.33 ** l)},
   {k: 'cap', name: '連勝倍率の上限', hint: '連勝で伸びる倍率の天井', max: 100, val: l => 5 + l, show: v => '×' + v, price: l => Math.floor(150 * 1.4 ** l)},
-  {k: 'speed', name: 'じゃんけんの速さ', hint: '1回のじゃんけんが速くなる', max: 12, val: l => 0.9 ** l, show: v => Math.round(100 / v) + '%', price: l => Math.floor(60 * 1.9 ** l)},
+  {k: 'speed', name: 'じゃんけんの速さ', hint: '1回のじゃんけんが速くなる', max: 12, val: l => 0.9 ** l * 2 ** (1 - l / 12), show: v => Math.round(200 / v) + '%', price: l => Math.floor(60 * 1.9 ** l)},
   {k: 'call', name: '掛け声の短縮', hint: '前置きを省いてテンポアップ', max: 5, val: l => l, show: v => ['最初はグーから', '「最初は」なし', '「グー」もなし', '「ジャン」もなし', '「ポン」だけ', '「ショ」だけ'][v], price: l => [2000, 1e5, 5e6, 2.5e8, 1.2e10][l]},
   {k: 'growth', name: '連勝の伸び', hint: '当たり1回で上がる倍率', max: 50, val: l => 0.5 + 0.05 * l, show: v => '+' + (Math.round(v * 100) / 100), price: l => Math.floor(300 * 1.6 ** l)},
   {k: 'crit', name: '大当たり', hint: '当たりがときどき大当たりになる確率', max: 25, val: l => 0.02 * l, show: pct, price: l => Math.floor(500 * 1.7 ** l)},

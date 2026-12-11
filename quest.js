@@ -1,5 +1,5 @@
-// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.6.9
-// game.js から api を受け取って動く。全120ステージ＝12章×10。いま遊べるのは第1章「いえ」と第2章「学校」
+// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.7.0
+// game.js から api を受け取って動く。全120ステージ＝12章×10。いま遊べるのは第1章「いえ」から第4章「洞窟」まで
 const $ = id => document.getElementById(id);
 const HANDS = ['rock', 'scissors', 'paper'];
 const ICON = {rock: '✊', scissors: '✌️', paper: '🖐️'}, HNAME = {rock: 'グー', scissors: 'チョキ', paper: 'パー'};
@@ -57,12 +57,13 @@ const SPR = {
 };
 function sprite(name) { // 1回だけ小さなキャンバスに描いて使い回す
   if (sprite[name]) return sprite[name];
+  if (typeof HSPR3 !== 'undefined' && HSPR3[name]) { const c = document.createElement('canvas'); c.width = c.height = 48; HSPR3[name](ink(c.getContext('2d'))); shade3(c); return (sprite[name] = c); }
   if (HSPR[name]) { const c = document.createElement('canvas'); c.width = c.height = 32; HSPR[name](ink(c.getContext('2d'))); crisp(c); return (sprite[name] = c); }
   const rows = SPR[name], c = document.createElement('canvas'); c.width = 16; c.height = 16; const g = c.getContext('2d');
   rows.forEach((row, y) => { for (let x = 0; x < 16; x++) { const ch = row[x]; if (ch && ch !== '.' && PAL[ch]) { g.fillStyle = PAL[ch]; g.fillRect(x, y, 1, 1); } } });
   return (sprite[name] = c);
 }
-function spriteURL(name, scale = 4) { const c = document.createElement('canvas'); c.width = c.height = 16 * scale; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(sprite(name), 0, 0, 16 * scale, 16 * scale); return c.toDataURL(); }
+function spriteURL(name, scale = 4) { const src = sprite(name), n = src.width * Math.max(1, Math.round(16 * scale / src.width)), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, n, n); return c.toDataURL(); }
 // ピカッと白くなる時のかげ（キャラの形だけ白く）
 function silhouette(name) {
   const k = name + '#w'; if (sprite[k]) return sprite[k];
@@ -479,6 +480,437 @@ function drawBg2(g, key, W, H, t) {
   g.drawImage(c, 0, 0); B.dy(g, W, H, fy, t);
 }
 
+
+// ================= 第4章から：48ドット・光の計算 =================
+// ふちの線は黒一色にせず、となりの色を濃くした線にする。光の当たる側は明るく、反対側は暗く。
+function shade3(c) {
+  try {
+    const g = c.getContext('2d'), w = c.width, h = c.height, im = g.getImageData(0, 0, w, h), d = im.data, a = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) { a[i] = d[i * 4 + 3] >= 100 ? 1 : 0; d[i * 4 + 3] = a[i] ? 255 : 0; }
+    const s = new Uint8ClampedArray(d), A = (x, y) => x >= 0 && y >= 0 && x < w && y < h ? a[y * w + x] : 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, j = i * 4;
+      if (a[i]) {
+        let f = 0;
+        if (!A(x - 1, y) || !A(x, y - 1)) f = 0.26; else if (!A(x + 1, y) || !A(x, y + 1)) f = -0.34; else if (!A(x + 2, y) || !A(x, y + 2) || !A(x + 1, y + 1)) f = -0.15;
+        if (f) for (let k = 0; k < 3; k++) d[j + k] = f > 0 ? s[j + k] + (255 - s[j + k]) * f : s[j + k] * (1 + f);
+      } else {
+        const n = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].find(([u, v]) => A(u, v)); if (!n) continue;
+        const q = (n[1] * w + n[0]) * 4; d[j] = s[q] * 0.32 + 14; d[j + 1] = s[q + 1] * 0.28 + 8; d[j + 2] = s[q + 2] * 0.32 + 22; d[j + 3] = 255;
+      }
+    }
+    g.putImageData(im, 0, 0);
+  } catch (e) {}
+}
+// 光が当たる側のふちだけを光らせる型（向き8つ × 光の色）
+const RIM_DIR = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+function rimSprite(name, dir, col) {
+  const k = `${name}#r${dir}${col}`; if (sprite[k]) return sprite[k];
+  const src = sprite(name), w = src.width, h = src.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+  try {
+    const sd = src.getContext('2d').getImageData(0, 0, w, h).data, g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data, [r, gg, b] = hexRGB(col), [dx, dy] = RIM_DIR[dir];
+    const A = (x, y) => x >= 0 && y >= 0 && x < w && y < h && sd[(y * w + x) * 4 + 3] > 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!A(x, y)) continue; const e1 = !A(x + dx, y + dy), e2 = !A(x + dx * 2, y + dy * 2); if (!e1 && !e2) continue;
+      const j = (y * w + x) * 4; d[j] = r; d[j + 1] = gg; d[j + 2] = b; d[j + 3] = e1 ? 255 : 120;
+    }
+    g.putImageData(im, 0, 0);
+  } catch (e) {}
+  return (sprite[k] = c);
+}
+const HSPR3 = {
+  hero3(P) { // 勇者（ランタンを持って洞窟へ）
+    P.poly([[15, 22], [33, 22], [37, 42], [11, 42]], '#a8202a');
+    P.rect(17, 35, 5, 8, '#1d3f8a'); P.rect(26, 35, 5, 8, '#1d3f8a');
+    P.ell(19.3, 44.2, 4.6, 2.2, '#6a4228'); P.ell(28.8, 44.2, 4.6, 2.2, '#6a4228');
+    P.box(14, 22, 20, 15, 6, '#2f6fe0'); P.dot(16, 25, 'rgba(255,255,255,.18)', 2, 8);
+    P.rect(14, 32, 20, 3, '#7a4a22', 1); P.rect(22.5, 31.6, 3.4, 3.8, '#ffd23f'); P.dot(23.5, 32.6, '#8a6a10', 1.4, 1.8);
+    P.poly([[19, 22], [24, 28.5], [29, 22]], '#fff7e6'); P.line(24, 28.5, 24, 31, '#1d3f8a', 0.8);
+    P.ell(12.5, 28, 3.6, 6, '#2a62cc'); P.ell(11.5, 34.5, 3.3, 3.2, '#f2c39a');
+    P.line(11.3, 35.5, 11.3, 37.5, '#3a2416', 1);
+    P.poly([[6.6, 37.6], [16, 37.6], [11.3, 35]], '#3a2416'); P.box(7, 37.5, 8.6, 9, 1.6, '#5a3a1e');
+    P.box(8.4, 38.8, 5.8, 6.4, 1, '#ffd86a'); P.ell(11.3, 42, 1.7, 2.3, '#fff8d8', 1); P.dot(11, 38.8, '#5a3a1e', 0.8, 6.4);
+    P.rect(37.4, 6, 3.4, 24, '#dfe6f0'); P.poly([[37.4, 6], [39.1, 1.8], [40.8, 6]], '#ffffff', 1); P.dot(38, 7.5, '#ffffff', 0.9, 21); P.dot(40, 8, '#a8b4c8', 0.8, 21);
+    P.rect(33.5, 29, 11.2, 3, '#ffd23f'); P.rect(37.8, 32, 2.7, 6, '#7a4a22'); P.ell(39.1, 38.7, 1.7, 1.7, '#ffd23f');
+    P.ell(35.6, 27, 3.6, 6, '#2a62cc'); P.ell(38.6, 31.8, 3.5, 3.3, '#f2c39a');
+    P.ell(14.5, 16.5, 1.8, 2.6, '#e8b08a'); P.ell(33.5, 16.5, 1.8, 2.6, '#e8b08a');
+    P.ell(24, 15.5, 9.8, 9.6, '#f2c39a');
+    P.ell(24, 9, 11, 6, '#3a2416'); P.poly([[13, 9.5], [15.3, 2], [19, 6], [24, 0.6], [29, 6], [32.7, 2], [35, 9.5]], '#3a2416');
+    P.poly([[14, 9], [13.6, 18], [17, 12.5]], '#3a2416'); P.poly([[34, 9], [34.4, 18], [31, 12.5]], '#3a2416'); P.dot(19, 4.5, '#5a3a26', 3, 1.2); P.dot(25, 3, '#5a3a26', 3, 1.2);
+    P.rect(12.8, 9.4, 22.4, 3.6, '#e8343a'); P.dot(13, 10, 'rgba(255,255,255,.35)', 22, 0.8);
+    P.poly([[14, 10.5], [6, 6.5], [7.8, 12.5], [3.5, 17], [13.5, 13.5]], '#c8202a');
+    for (const x of [18.5, 27.5]) { P.dot(x, 14.4, '#1a1028', 3.2, 4.6); P.dot(x + 1, 16.4, '#3a5aa0', 1.6, 2); P.dot(x, 14.4, '#ffffff', 1.3, 1.3); P.dot(x + 2, 18, '#8aa8e0', 0.9, 0.9); }
+    P.dot(17.8, 12.6, '#3a2416', 4, 1); P.dot(27, 12.6, '#3a2416', 4, 1);
+    P.dot(15.6, 19.5, 'rgba(255,110,110,.55)', 3, 1.4); P.dot(29.6, 19.5, 'rgba(255,110,110,.55)', 3, 1.4);
+    P.dot(22.3, 21, '#9c4a3a', 3.4, 1); P.dot(23, 22, '#c86a5a', 2, 0.8);
+  },
+  koumori(P) { // コウモリ（ハネを大きくひろげる）
+    const wing = s => { const m = ([x, y]) => [24 + (x - 24) * s, y];
+      P.poly([[21, 21], [5, 11], [1, 22], [6, 20.5], [6.5, 28], [11, 24], [13, 31], [17, 26.5], [21, 29]].map(m), '#4a3a6e');
+      for (const [x, y] of [[5, 11], [6.5, 28], [13, 31]]) P.line(...m([21, 21]), ...m([x, y]), '#2a1e40', 1);
+      P.ell(...m([5.5, 11.5]), 1.1, 1.1, '#cfc4e0', 1); };
+    wing(1); wing(-1);
+    P.ell(24, 26, 6.4, 8.6, '#3a2a54'); P.ell(24, 28.5, 3.8, 5.4, '#6a5a86');
+    for (let k = 0; k < 4; k++) P.dot(22 + (k % 2) * 2.4, 25 + k * 2, '#4a3a64', 1.6, 0.8);
+    P.poly([[18.5, 17], [17, 7.5], [22.5, 14.5]], '#3a2a54'); P.poly([[29.5, 17], [31, 7.5], [25.5, 14.5]], '#3a2a54');
+    P.poly([[19, 15.5], [18.4, 10], [21.5, 14.5]], '#c86a8a', 1); P.poly([[29, 15.5], [29.6, 10], [26.5, 14.5]], '#c86a8a', 1);
+    P.ell(24, 18.5, 6.6, 5.8, '#3a2a54');
+    P.ell(21, 18, 1.7, 1.9, '#ff4a4a', 1); P.ell(27, 18, 1.7, 1.9, '#ff4a4a', 1); P.dot(20.4, 17, '#ffd0d0', 1, 1); P.dot(26.4, 17, '#ffd0d0', 1, 1);
+    P.ell(24, 21.2, 1.6, 1, '#c86a8a', 1); P.poly([[22, 22.4], [23, 24.6], [23.6, 22.4]], '#ffffff', 1); P.poly([[24.4, 22.4], [25, 24.6], [26, 22.4]], '#ffffff', 1);
+    P.line(21.5, 34, 20.5, 37, '#2a1e40', 1.2); P.line(26.5, 34, 27.5, 37, '#2a1e40', 1.2);
+  },
+  kinoko(P) { // 光るキノコ
+    P.ell(24, 45, 18, 2.6, '#3a2e3e', 1);
+    P.ell(9, 39.5, 5.2, 3.6, '#3ac8d8'); P.rect(7.6, 40, 2.8, 5, '#e8e0d0'); P.dot(7.5, 38.2, '#c8fff8', 1.4, 1.2);
+    P.ell(39.5, 41.5, 3.6, 2.6, '#3ac8d8'); P.rect(38.6, 42, 1.8, 3.4, '#e8e0d0');
+    P.box(17, 23, 14, 21, 6, '#ece4d2'); P.dot(18.5, 26, '#ffffff', 1.4, 14);
+    P.ell(24, 24.5, 16.5, 4, '#2a7a8a'); for (let k = -6; k <= 6; k++) P.line(24 + k * 0.8, 24, 24 + k * 2.3, 27.6, '#1e5a68', 0.6);
+    P.ell(24, 17.5, 19, 11.5, '#36c0d2'); P.rect(5, 18, 38, 6, '#36c0d2', 1); P.ell(24, 23.6, 19, 1.8, '#2a9aaa', 1);
+    for (const [x, y, r] of [[15, 12, 3], [28, 9, 2.4], [34, 16, 2.6], [21, 19, 1.8], [9, 19, 1.7], [39.5, 21, 1.3]]) { P.ell(x, y, r, r * 0.85, '#d8fffa', 1); P.dot(x - r * 0.4, y - r * 0.4, '#ffffff', 1, 1); }
+    P.dot(19.5, 31, '#1a1028', 2.2, 3); P.dot(26.5, 31, '#1a1028', 2.2, 3); P.dot(19.5, 31, '#ffffff', 1, 1); P.dot(26.5, 31, '#ffffff', 1, 1);
+    P.dot(17.6, 34.5, 'rgba(255,140,160,.6)', 2.4, 1); P.dot(28, 34.5, 'rgba(255,140,160,.6)', 2.4, 1);
+    P.poly([[22, 35], [26, 35], [24, 37.4]], '#7a3a4a', 1);
+  },
+  mogura(P) { // 穴ほりモグラ（ヘルメットとライト）
+    P.ell(24, 44.6, 17, 2.6, '#4a3424', 1);
+    P.ell(24, 32, 15.5, 12.5, '#5e4a40'); P.ell(24, 35, 9, 8, '#8a7262');
+    for (let k = 0; k < 7; k++) P.line(12 + k * 4, 22 + (k % 2), 11 + k * 4, 25, '#7a6458', 0.6);
+    P.ell(24, 26.5, 4.8, 3.6, '#ff9ab0'); P.ell(24, 25.4, 2.2, 1.5, '#e85a7a'); P.dot(23.4, 24.8, '#ffd0dc', 1, 0.8);
+    P.dot(17.5, 22.5, '#1a1028', 2, 1.6); P.dot(28.5, 22.5, '#1a1028', 2, 1.6);
+    P.line(19, 27, 12, 25.5, '#c8b0a0', 0.5); P.line(19, 28, 12, 29, '#c8b0a0', 0.5); P.line(29, 27, 36, 25.5, '#c8b0a0', 0.5); P.line(29, 28, 36, 29, '#c8b0a0', 0.5);
+    for (const s of [-1, 1]) { const x = 24 + s * 16; P.ell(x, 33, 5.6, 4.6, '#f0b8a8'); for (let k = -1; k <= 1; k++) { P.line(x + s * 3, 33 + k * 2.6, x + s * 7.5, 32 + k * 3.4, '#f8f0e8', 1.4); } }
+    P.ell(15, 44, 4, 2, '#f0b8a8'); P.ell(33, 44, 4, 2, '#f0b8a8');
+    P.ell(24, 15, 12, 7.5, '#ffd23f'); P.rect(11, 15, 26, 3, '#e8b020'); P.rect(10, 17.5, 28, 1.8, '#c89018', 1);
+    P.box(21, 8, 6, 6, 1.4, '#6a6a72'); P.ell(24, 11, 2.3, 2.3, '#fff8d0', 1); P.dot(23, 10, '#ffffff', 1, 1);
+  },
+  shonyu(P) { // しずくの鍾乳石
+    P.poly([[6, 0], [42, 0], [38, 12], [31, 30], [26, 42], [24, 46], [22, 42], [17, 30], [10, 12]], '#c8b89a');
+    for (let k = 0; k < 6; k++) { const y = 4 + k * 6.2, hw = 17 - k * 2.6; P.poly([[24 - hw, y], [24 + hw, y], [24 + hw - 0.6, y + 1.2], [24 - hw + 0.6, y + 1.2]], '#a8987a', 1); }
+    P.poly([[10, 0], [13, 0], [14, 14], [12, 10]], '#e8dcc0', 1);
+    P.ell(17, 6, 4, 6, '#b8a88a'); P.ell(32, 5, 3, 5, '#d8caac');
+    P.dot(18, 15, '#1a1028', 4.4, 1.2); P.dot(26, 15, '#1a1028', 4.4, 1.2); P.dot(18.5, 14, '#5a4a3a', 3.4, 0.8); P.dot(26.5, 14, '#5a4a3a', 3.4, 0.8);
+    P.ell(24, 21, 2.4, 1.6, '#5a3a3a', 1);
+    P.ell(24, 46.6, 1.5, 1.3, '#9ae0ff', 1); P.dot(23.6, 46, '#ffffff', 0.8, 0.8);
+  },
+  mimic(P) { // 宝箱のミミック
+    for (const [x, y] of [[9, 44], [14, 45.5], [36, 45], [40, 43.5], [31, 46]]) { P.ell(x, y, 2.6, 1.4, '#ffd23f'); P.dot(x - 1, y - 0.6, '#fff0a0', 1, 0.6); }
+    P.box(7, 25, 34, 19, 3, '#8a5a2a'); for (const x of [7, 22, 37]) P.rect(x, 25, 4, 19, '#c8a040'); P.rect(7, 39, 34, 3, '#6a4220', 1);
+    for (const x of [8.5, 23.5, 38.5]) { P.dot(x, 27, '#fff0a0', 1, 1); P.dot(x, 41, '#fff0a0', 1, 1); }
+    P.box(20.5, 28.5, 7, 7, 1.4, '#d8b048'); P.ell(24, 31.4, 1.2, 1.4, '#3a2416', 1); P.rect(23.5, 32, 1, 2.2, '#3a2416', 1);
+    P.poly([[8, 9], [40, 9], [41, 25], [7, 25]], '#2a0410', 1); P.poly([[7, 25], [41, 25], [39, 21], [9, 21]], '#5a0a1a', 1); P.poly([[9, 22.5], [39, 22.5], [36, 25], [12, 25]], '#2a0410', 1);
+    P.ell(24, 23.5, 7, 2.6, '#e84a6a'); P.dot(22, 22.6, '#ff9ab0', 3, 0.8);
+    for (let x = 10; x < 39; x += 3.4) { P.poly([[x, 25], [x + 2.4, 25], [x + 1.2, 22.6]], '#fff7e6', 1); P.poly([[x + 1, 9.2], [x + 3.4, 9.2], [x + 2.2, 11.6]], '#fff7e6', 1); }
+    P.poly([[7, 9], [41, 9], [39, 2], [9, 2]], '#9a6a32'); for (const x of [7, 22, 37]) P.poly([[x, 9], [x + 4, 9], [x + 3.6, 2], [x + 0.4, 2]], '#c8a040');
+    P.rect(7, 8, 34, 1.4, '#6a4220', 1);
+    P.ell(16.5, 16, 2.6, 2, '#ffd23f', 1); P.ell(31.5, 16, 2.6, 2, '#ffd23f', 1); P.dot(16.2, 15, '#1a1028', 1, 2.2); P.dot(31.2, 15, '#1a1028', 1, 2.2);
+  },
+  nushi(P) { // 地底湖のヌシ（白いサンショウウオ）
+    P.ell(24, 44.6, 21, 2.8, '#2a5a8a', 1); P.ell(24, 44.4, 15, 1.6, '#6aa8d8', 1);
+    P.poly([[14, 33], [2, 38], [1, 42], [8, 41], [16, 38]], '#ecc4c4');
+    P.ell(22, 35, 14, 8.6, '#f2cccc'); P.ell(22, 38.5, 10, 4, '#fae0dc');
+    for (const [x, y] of [[13, 41], [29, 41.5]]) { P.ell(x, y + 1.5, 2.4, 3.4, '#f2cccc'); P.dot(x - 2, y + 4, '#e8b4b4', 4, 1); }
+    P.ell(33, 24, 10.5, 8, '#f6d6d6'); P.ell(35, 27.5, 7, 2.6, '#ecc0c0', 1);
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const bx = 33 + s * 9.5, by = 20 + k * 3.6, ex = bx + s * 6, ey = by - 3 + k * 1.6; P.line(bx, by, ex, ey, '#e85a7a', 1.6); for (let m = 1; m < 4; m++) P.dot(bx + (ex - bx) * m / 4 - 0.5, by + (ey - by) * m / 4 - 1.6, '#ff8aa0', 1, 1.4); }
+    P.dot(28, 22, '#d8a8a8', 1.6, 1); P.dot(37, 22, '#d8a8a8', 1.6, 1);
+    P.dot(30, 29.2, '#b87a7a', 8, 0.9); P.dot(31, 28.3, '#c88a8a', 6, 0.6);
+    P.dot(17, 30, '#ffffff', 5, 1); P.dot(29, 18.5, '#ffffff', 3, 1);
+  },
+  torokko(P) { // 廃坑のトロッコ
+    P.rect(0, 45, 48, 2, '#8a8a92', 1); P.rect(0, 47, 48, 1, '#4a4a52', 1); for (let x = 2; x < 48; x += 7) P.rect(x, 44, 3, 1, '#6a4a2a', 1);
+    for (const [x, y, r, c] of [[14, 15, 6, '#7a7a84'], [24, 13, 7, '#8a8a94'], [33, 15, 6, '#6a6a74'], [20, 11, 3, '#ffd23f'], [29, 10.5, 2.6, '#ffd23f'], [36, 12, 2, '#7af0ff']]) P.ell(x, y, r, r * 0.8, c);
+    P.poly([[5, 16], [43, 16], [40, 37], [8, 37]], '#7a7a82'); P.poly([[5, 16], [43, 16], [42.4, 19], [5.6, 19]], '#9a9aa2');
+    for (const [x, y, w, h] of [[10, 22, 6, 5], [30, 28, 7, 4], [36, 20, 4, 6]]) P.ell(x + w / 2, y + h / 2, w / 2, h / 2, '#9a5a32');
+    for (let x = 8; x < 41; x += 5.4) { P.dot(x, 18, '#cfcfd8', 1, 1); P.dot(x + 1, 34.6, '#cfcfd8', 1, 1); }
+    P.dot(14, 24, '#1a1028', 4.5, 1.6); P.dot(29.5, 24, '#1a1028', 4.5, 1.6); P.poly([[13, 21], [19, 22.6], [19, 23.4], [13, 22]], '#2a2a32', 1); P.poly([[35, 21], [29, 22.6], [29, 23.4], [35, 22]], '#2a2a32', 1);
+    P.dot(15, 24, '#ffd23f', 1.4, 1.4); P.dot(30.5, 24, '#ffd23f', 1.4, 1.4);
+    P.rect(17, 29, 14, 3, '#2a2a32', 1); for (let x = 18; x < 30; x += 2.6) P.rect(x, 29, 1.4, 1.4, '#e8e8f0', 1);
+    for (const x of [13, 35]) { P.ell(x, 39.5, 5, 5, '#3a3a44'); P.ell(x, 39.5, 2.2, 2.2, '#8a8a94'); P.dot(x - 0.5, 39, '#cfcfd8', 1, 1); }
+  },
+  tanken(P) { // 迷子の探検家（年をとったおじいさん）
+    P.line(37, 18, 40, 45, '#6a4a2a', 1.8); P.ell(37, 18, 1.6, 1.6, '#8a6a3a');
+    P.box(9, 20, 9, 15, 2, '#6a5a3a'); P.rect(9, 24, 9, 1.4, '#4a3a22', 1); P.ell(13.5, 19, 4, 2, '#8a2a2a');
+    P.rect(18, 35, 5, 8, '#7a6a48'); P.rect(25, 35, 5, 8, '#7a6a48'); P.dot(19, 38, '#5a4a30', 3, 2);
+    P.ell(20.5, 44.2, 4.4, 2, '#4a3424'); P.ell(28, 44.2, 4.4, 2, '#4a3424');
+    P.box(15, 22, 18, 15, 5, '#a89060'); P.poly([[19, 22], [24, 27], [29, 22]], '#d8c8a0'); for (const y of [27, 31]) P.dot(17, y, '#7a6440', 4, 3);
+    P.rect(15, 33, 18, 2.2, '#5a3a22', 1);
+    P.ell(14, 28, 3.2, 5.6, '#a08858'); P.ell(34, 26, 3.2, 5.6, '#a08858'); P.ell(36.8, 21, 2.6, 2.6, '#e8c0a0');
+    P.box(9, 29, 10, 7, 1, '#e8d8a8'); P.line(10, 31, 17, 34, '#c84a3a', 0.6); P.dot(15.5, 33.6, '#c84a3a', 1.4, 1.4); P.dot(10.5, 32, '#a89870', 4, 0.6); P.ell(13, 33, 2.4, 2.2, '#e8c0a0');
+    P.ell(24, 15, 8.4, 8, '#e8c0a0');
+    P.poly([[17, 16], [31, 16], [30, 27], [24, 31], [18, 27]], '#f4f0ea'); P.dot(20, 19, '#dcd6cc', 1, 8); P.dot(26, 20, '#dcd6cc', 1, 8);
+    P.dot(20, 18.4, '#c8a088', 8, 2.2);
+    P.ell(20, 14.5, 2.8, 2.4, '#d8e8f0', 1); P.ell(28, 14.5, 2.8, 2.4, '#d8e8f0', 1); P.dot(17.6, 12.4, '#5a4a3a', 12.8, 0.9); P.dot(19.4, 14.4, '#1a1028', 1.4, 1.4); P.dot(27.4, 14.4, '#1a1028', 1.4, 1.4);
+    P.dot(17, 11.4, '#f4f0ea', 4, 1.2); P.dot(27, 11.4, '#f4f0ea', 4, 1.2);
+    P.ell(24, 8.5, 11, 5, '#c8b07a'); P.ell(24, 6.5, 8, 5.4, '#d8c088'); P.rect(15.5, 8.8, 17, 1.6, '#7a5a30', 1);
+  },
+  golem(P) { // 水晶の番人
+    P.rect(13, 34, 8, 10, '#4a4a58'); P.rect(27, 34, 8, 10, '#4a4a58'); P.rect(11, 42, 11, 4, '#3a3a46'); P.rect(26, 42, 11, 4, '#3a3a46');
+    P.box(10, 15, 28, 22, 6, '#5a5a6c'); for (const [x, y, w] of [[14, 20, 5], [26, 27, 6], [18, 31, 4]]) P.dot(x, y, '#46465a', w, 1);
+    P.ell(6, 24, 5, 7, '#5a5a6c'); P.box(1, 29, 10, 9, 3, '#4e4e60'); P.ell(42, 24, 5, 7, '#5a5a6c'); P.box(37, 29, 10, 9, 3, '#4e4e60');
+    for (const [x, y, h, w] of [[8, 16, 10, 3], [12, 15, 7, 2.4], [40, 16, 11, 3], [36, 15, 6, 2.2], [24, 32, 6, 2.6], [3, 30, 5, 2]]) { P.poly([[x - w, y], [x, y - h], [x + w, y]], '#7aeaff'); P.poly([[x - w * 0.3, y], [x, y - h * 0.9], [x + w * 0.1, y]], '#e8ffff', 1); }
+    P.box(16, 4, 16, 13, 4, '#62627a'); P.rect(18, 9, 12, 3, '#1a1a2a', 1); P.rect(19, 9.6, 10, 1.8, '#7af0ff', 1); P.dot(20, 9.8, '#ffffff', 2, 1);
+    P.poly([[22, 4], [24, -1], [26, 4]], '#7aeaff');
+  },
+  ryu(P) { // 地底の竜
+    P.poly([[30, 12], [47, 4], [44, 18], [47, 26], [36, 26]], '#1e4a3a'); for (const [x, y] of [[47, 4], [44, 18], [47, 26]]) P.line(32, 16, x, y, '#123428', 1);
+    P.poly([[30, 36], [44, 34], [48, 42], [40, 40], [34, 44]], '#2a6a4a');
+    P.ell(30, 32, 12, 12, '#2a6a4a'); P.ell(27, 35, 7, 8, '#e8c87a'); for (let k = 0; k < 4; k++) P.dot(22.5, 29 + k * 3, '#c8a85a', 9, 0.8);
+    for (let k = 0; k < 5; k++) P.poly([[34 + k * 2.6, 20 + k * 1.4], [37 + k * 2.6, 17 + k * 1.6], [37.4 + k * 2.6, 22 + k * 1.4]], '#e8a83a');
+    P.ell(22, 44, 4.6, 2.4, '#2a6a4a'); P.ell(34, 44.4, 4.6, 2.2, '#2a6a4a'); for (const x of [18.5, 21, 23.5, 31, 33.5, 36]) P.poly([[x, 45], [x - 1, 47], [x + 1, 47]], '#f4f0e0', 1);
+    P.ell(24, 30, 3.4, 5, '#2a6a4a'); P.poly([[20, 34], [19, 37], [21.5, 35]], '#f4f0e0', 1);
+    P.poly([[24, 20], [33, 22], [32, 30], [24, 28]], '#2a6a4a');
+    P.ell(20, 16, 11, 8, '#2e7450'); P.poly([[10, 15], [1, 18], [2, 23], [12, 22]], '#2e7450'); P.poly([[2, 22.5], [12, 22], [12, 24.5], [3, 25.5]], '#1e4a3a');
+    for (const x of [3.5, 6, 8.5]) P.poly([[x, 22], [x + 1, 24.2], [x + 2, 22]], '#ffffff', 1);
+    P.ell(3, 19, 1, 0.8, '#0a1a14', 1);
+    P.poly([[22, 9], [30, 1], [27, 10]], '#e8dcc0'); P.poly([[25, 10], [37, 6], [30, 13]], '#d8ccb0');
+    for (let k = 0; k < 4; k++) P.poly([[26 + k * 2.2, 10 + k * 1.2], [29 + k * 2.6, 9 + k * 1.6], [28 + k * 2.4, 13 + k * 1.2]], '#e8a83a');
+    P.poly([[12, 13], [19, 11.5], [18, 15]], '#ffd23f'); P.dot(14.5, 12.6, '#1a1028', 1.4, 2.4); P.dot(13.4, 12.4, '#fff8c0', 1, 0.8);
+    P.dot(11, 12, '#123428', 9, 1);
+  },
+};
+
+// 洞窟の背景（第4章）：奥・中・手前の3枚を別々に描き、ゆっくり動くカメラで奥行きを出す。光は最後に計算する。
+const flick = (t, i, a = 0.1) => 1 + Math.sin(t * 11 + i * 3.7) * a * 0.6 + Math.sin(t * 6.3 + i * 1.3) * a * 0.4;
+function stal(g, x, y, len, w, col, hc) { shape(g, [[x - w, y - 2], [x + w, y - 2], [x + w * 0.3, y + len * 0.75], [x, y + len], [x - w * 0.35, y + len * 0.7]], col); if (hc) shape(g, [[x - w * 0.8, y], [x - w * 0.4, y], [x - w * 0.12, y + len * 0.72]], hc); }
+function stag(g, x, y, len, w, col, hc) { shape(g, [[x - w, y + 2], [x + w, y + 2], [x + w * 0.35, y - len * 0.7], [x, y - len], [x - w * 0.3, y - len * 0.75]], col); if (hc) shape(g, [[x - w * 0.8, y], [x - w * 0.4, y], [x - w * 0.1, y - len * 0.7]], hc); }
+function ceil3(g, W, y, amp, R, col, n, len, hc) { // 天井の岩と、つらら石
+  const pts = [[W + 4, -4], [-4, -4]]; for (let k = 0; k <= 24; k++) pts.push([W * k / 24, y + (R() - 0.5) * amp * 2]); shape(g, pts, col);
+  for (let k = 0; k < n; k++) { const x = R() * W, l = len * (0.3 + R() * 0.9); stal(g, x, y - 1, l, 1.2 + l * 0.14, col, hc); }
+}
+function wall3(g, W, H, side, x1, R, col, hc) { // 左右の岩かべ
+  const pts = []; for (let k = 0; k <= 16; k++) { const y = H * k / 16; pts.push([side < 0 ? x1 + (R() - 0.5) * W * 0.04 - Math.sin(k / 16 * Math.PI) * W * 0.03 : W - x1 + (R() - 0.5) * W * 0.04 + Math.sin(k / 16 * Math.PI) * W * 0.03, y]); }
+  pts.push(side < 0 ? [-4, H + 4] : [W + 4, H + 4], side < 0 ? [-4, -4] : [W + 4, -4]); shape(g, pts, col);
+  if (hc) for (let k = 0; k < 16; k++) { const p = pts[k]; g.fillStyle = hc; g.fillRect(Math.round(p[0] - (side < 0 ? 2 : 0)), Math.round(p[1]), 2, Math.round(H / 16)); }
+}
+function floor3(g, W, H, fy, top, bot, R, n, pc, hc) { // 奥へすぼまる岩の床と小石
+  g.fillStyle = lg(g, 0, fy, 0, H, [top, bot]); g.fillRect(-W, fy, W * 3, H - fy);
+  for (let k = 0; k < n; k++) { const q = R() ** 1.3, y = fy + 2 + (H - fy) * q, s = 0.6 + q * 4 * (0.4 + R()), x = R() * W; oval(g, x, y, s * 1.6, s * 0.7, pc); oval(g, x - s * 0.4, y - s * 0.25, s * 0.8, s * 0.3, hc); }
+}
+function crystal3(g, x, yb, h, w, col, lean = 0) { // 水晶
+  const tx = x + lean * h; shape(g, [[x - w, yb], [x - w * 0.9, yb - h * 0.75], [tx, yb - h], [x + w * 0.9, yb - h * 0.75], [x + w, yb]], col);
+  shape(g, [[x - w * 0.9, yb - h * 0.75], [tx, yb - h], [x - w * 0.1, yb - h * 0.7], [x - w * 0.2, yb]], 'rgba(255,255,255,.35)');
+  shape(g, [[x + w * 0.9, yb - h * 0.75], [x + w, yb], [x + w * 0.45, yb], [x + w * 0.4, yb - h * 0.72]], 'rgba(0,0,40,.25)');
+}
+function shroom3(g, x, yb, s, cap) { g.fillStyle = '#d8d0c0'; g.fillRect(Math.round(x - s * 0.2), Math.round(yb - s), Math.max(1, Math.round(s * 0.4)), Math.round(s)); oval(g, x, yb - s, s * 0.75, s * 0.45, cap); oval(g, x - s * 0.25, yb - s * 1.15, s * 0.18, s * 0.1, 'rgba(255,255,255,.7)'); }
+function beam(g, x, y, w1, x2, y2, w2, col) { const gr = g.createLinearGradient(x, y, x2, y2); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(x - w1, y); g.lineTo(x + w1, y); g.lineTo(x2 + w2, y2); g.lineTo(x2 - w2, y2); g.closePath(); g.fill(); }
+function motes(g, W, H, t, n, seed, col, x0, x1, y0, y1) { const R = seeded(seed); g.fillStyle = col; for (let i = 0; i < n; i++) { const sp = 2 + R() * 5, x = x0 + (x1 - x0) * R() + Math.sin(t * 0.7 + i) * 3, y = y1 - ((R() * (y1 - y0) + t * sp) % (y1 - y0)); g.fillRect(Math.round(x), Math.round(y), 1, 1); } }
+function sparkle(g, x, y, a, col) { if (a <= 0) return; a = Math.min(1, a); g.fillStyle = col.replace('A', (a * 0.55).toFixed(2)); g.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); g.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); g.fillStyle = col.replace('A', a.toFixed(2)); g.fillRect(Math.round(x), Math.round(y), 1, 1); }
+const ROCK = {d: '#120e1c', m: '#241c30', l: '#3a2e44', h: 'rgba(160,140,190,.18)'};
+const BG3 = {
+  entrance: { // 洞窟の入り口（うしろから外の光）
+    amb: 'rgba(6,4,14,.62)',
+    far(g, W, H, fy) {
+      g.fillStyle = lg(g, 0, 0, 0, fy, ['#0e0a16', '#1c1626', '#2a2232']); g.fillRect(0, 0, W, fy + 4);
+      glow(g, W * 0.62, fy * 0.72, W * 0.16, 'rgba(4,2,10,.85)');
+      const R = seeded(41); for (let k = 0; k < 7; k++) { const x = W * (0.3 + k * 0.1), h = fy * (0.3 + R() * 0.4); stag(g, x, fy + 2, h, 4 + R() * 6, '#1a1422', 'rgba(255,230,190,.06)'); }
+    },
+    mid(g, W, H, fy) { const R = seeded(7);
+      floor3(g, W, H, fy, '#3a2e30', '#16101a', R, 70, '#2a2026', 'rgba(255,220,170,.16)');
+      ceil3(g, W, H * 0.12, H * 0.04, R, ROCK.m, 14, H * 0.16, 'rgba(255,230,190,.1)');
+      wall3(g, W, H, -1, W * 0.08, R, ROCK.m, 'rgba(255,220,170,.12)'); wall3(g, W, H, 1, W * 0.06, R, ROCK.m);
+      for (let k = 0; k < 5; k++) { const x = W * (0.12 + R() * 0.3), y = fy + (H - fy) * (0.2 + R() * 0.7); oval(g, x, y, 1.5, 0.8, '#5a7a3a'); oval(g, x + 2, y - 1, 1.2, 1.4, '#6a8a42'); }
+    },
+    near(g, W, H, fy) { const R = seeded(3); stal(g, W * 0.12, -2, H * 0.36, W * 0.07, '#07050c', 'rgba(255,230,190,.08)'); stal(g, W * 0.94, -2, H * 0.26, W * 0.05, '#07050c'); stag(g, W * 0.03, H + 2, H * 0.3, W * 0.06, '#07050c', 'rgba(255,230,190,.1)'); stag(g, W * 0.99, H + 2, H * 0.22, W * 0.05, '#07050c'); for (let k = 0; k < 6; k++) oval(g, W * (0.04 + R() * 0.2), H - R() * 6, 6 + R() * 8, 4, '#09070f'); },
+    dy(g, W, H, fy, t) { for (let i = 0; i < 4; i++) { const p = (t * (0.05 + i * 0.013) + i * 0.27) % 1, x = W * (0.95 - p * 0.75), y = fy * (0.35 + Math.sin(p * 9 + i) * 0.08), w = 3 + Math.abs(Math.sin(t * 14 + i)) * 3; g.fillStyle = '#0a0612'; g.fillRect(Math.round(x - w), Math.round(y), Math.round(w * 2), 1); g.fillRect(Math.round(x - 1), Math.round(y), 2, 2); } },
+    fx(g, W, H, fy, t) { beam(g, W * 0.1, 0, W * 0.08, W * 0.36, H, W * 0.16, 'rgba(255,236,200,.28)'); beam(g, W * 0.18, 0, W * 0.03, W * 0.5, H, W * 0.06, 'rgba(255,236,200,.14)'); motes(g, W, H, t, 26, 9, 'rgba(255,240,210,.7)', W * 0.05, W * 0.5, 0, H); },
+    lights: (W, H, fy, t) => [{x: W * 0.12, y: H * 0.05, r: W * 0.62, h: '#fff0d0', a: 0.3, s: 1}],
+  },
+  grotto: { // 光るキノコの森
+    amb: 'rgba(4,4,16,.74)',
+    far(g, W, H, fy) {
+      g.fillStyle = lg(g, 0, 0, 0, fy, ['#06081a', '#0e1428', '#14203a']); g.fillRect(0, 0, W, fy + 4);
+      const R = seeded(12); for (let k = 0; k < 16; k++) shroom3(g, R() * W, fy + 1 - R() * 3, 3 + R() * 4, R() < 0.5 ? '#2a7a8a' : '#6a3a8a');
+      g.fillStyle = 'rgba(80,160,200,.12)'; g.fillRect(0, fy - 8, W, 8);
+    },
+    mid(g, W, H, fy) { const R = seeded(31);
+      floor3(g, W, H, fy, '#1c2234', '#0a0c16', R, 50, '#141a2a', 'rgba(120,220,255,.14)');
+      ceil3(g, W, H * 0.1, H * 0.05, R, '#141a2c', 10, H * 0.14, 'rgba(120,220,255,.1)');
+      for (let k = 0; k < 9; k++) { const x = R() * W, y = H * (0.08 + R() * 0.05); g.strokeStyle = 'rgba(90,200,170,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 4, y + H * 0.1, x - 2, y + H * (0.12 + R() * 0.15)); g.stroke(); }
+      for (const [x, s, c] of [[0.06, 16, '#36c0d2'], [0.17, 9, '#a85ae0'], [0.9, 14, '#36c0d2'], [0.97, 8, '#e05aa8'], [0.42, 7, '#a85ae0'], [0.55, 5, '#36c0d2']]) shroom3(g, W * x, fy + (x < 0.3 || x > 0.8 ? (H - fy) * 0.4 : 3), s * W / 300, c);
+    },
+    near(g, W, H, fy) { shroom3(g, W * 0.02, H + 2, W * 0.09, '#1a3a48'); shroom3(g, W * 1.0, H + 4, W * 0.07, '#2a1a40'); stal(g, W * 0.82, -2, H * 0.22, W * 0.04, '#05050c'); },
+    dy(g, W, H, fy, t) { },
+    fx(g, W, H, fy, t) { const R = seeded(77); for (let i = 0; i < 30; i++) { const sp = 3 + R() * 6, x = R() * W + Math.sin(t * 0.8 + i) * 4, y = H - ((R() * H + t * sp) % H), a = 0.35 + 0.35 * Math.sin(t * 2 + i); g.fillStyle = `rgba(${i % 3 ? '120,255,240' : '220,150,255'},${a.toFixed(2)})`; g.fillRect(Math.round(x), Math.round(y), 1, 1); } },
+    lights: (W, H, fy, t) => [[0.06, 0.32, '#5af0ff'], [0.17, 0.25, '#c87aff'], [0.9, 0.3, '#5af0ff'], [0.97, 0.2, '#ff7ac8'], [0.42, 0.2, '#c87aff'], [0.55, 0.18, '#5af0ff']].map(([x, r, h], i) => ({x: W * x, y: x < 0.3 || x > 0.8 ? fy + (H - fy) * 0.3 : fy - 4, r: W * r * (0.92 + 0.08 * Math.sin(t * 1.7 + i)), h, a: 0.28, s: 0.7})),
+  },
+  tunnel: { // モグラのトンネル（土と根っこ）
+    amb: 'rgba(8,5,4,.66)',
+    far(g, W, H, fy) { g.fillStyle = '#4a3624'; g.fillRect(0, 0, W, H); const R = seeded(6); for (let k = 9; k >= 1; k--) { const pts = []; for (let a = 0; a < 18; a++) { const q = a / 18 * Math.PI * 2, j = 1 + (R() - 0.5) * 0.12; pts.push([W * 0.55 + Math.cos(q) * W * 0.03 * k * j, fy * 0.78 + Math.sin(q) * fy * 0.055 * k * j]); } shape(g, pts, `rgb(${74 - k * 7},${54 - k * 5},${36 - k * 3})`); } glow(g, W * 0.55, fy * 0.78, W * 0.08, 'rgba(0,0,0,.6)'); },
+    mid(g, W, H, fy) { const R = seeded(53);
+      g.fillStyle = '#4a3624'; g.fillRect(0, 0, W, H * 0.16); shape(g, [[0, H * 0.16], [W, H * 0.16], [W * 0.8, H * 0.3], [W * 0.3, H * 0.3]], '#3e2c1e');
+      floor3(g, W, H, fy, '#5a4230', '#22180f', R, 60, '#3a2a1c', 'rgba(255,210,160,.14)');
+      wall3(g, W, H, -1, W * 0.14, R, '#3e2c1e', 'rgba(255,200,150,.1)'); wall3(g, W, H, 1, W * 0.12, R, '#3e2c1e');
+      for (let k = 0; k < 120; k++) { const x = R() * W, y = R() * H; if (y > H * 0.3 && x > W * 0.2 && x < W * 0.86 && y < fy) continue; g.fillStyle = R() < 0.5 ? 'rgba(20,12,8,.5)' : 'rgba(140,100,70,.35)'; g.fillRect(Math.round(x), Math.round(y), 1 + (R() * 2 | 0), 1); }
+      for (let k = 0; k < 8; k++) { const x = W * (0.15 + R() * 0.7); g.strokeStyle = '#6a4a30'; g.lineWidth = 1 + (R() * 2 | 0); g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + (R() - 0.5) * 20, H * 0.15, x + (R() - 0.5) * 14, H * (0.2 + R() * 0.15)); g.stroke(); }
+      for (const x of [0.2, 0.84]) { g.fillStyle = lg(g, W * x, 0, W * x + 6, 0, ['#8a6a42', '#5a4228']); g.fillRect(Math.round(W * x), Math.round(H * 0.12), 6, Math.round(fy - H * 0.06)); }
+      g.fillStyle = lg(g, 0, H * 0.12, 0, H * 0.12 + 6, ['#8a6a42', '#4a3422']); g.fillRect(Math.round(W * 0.2), Math.round(H * 0.12), Math.round(W * 0.64 + 6), 6);
+      g.fillStyle = '#2a2a30'; g.fillRect(Math.round(W * 0.21), Math.round(H * 0.24), 4, 2); g.fillStyle = '#3a2a1a'; g.fillRect(Math.round(W * 0.215), Math.round(H * 0.26), 3, 5); g.fillStyle = '#ffd890'; g.fillRect(Math.round(W * 0.215) + 1, Math.round(H * 0.27), 2, 3);
+    },
+    near(g, W, H, fy) { const R = seeded(8); for (let k = 0; k < 7; k++) oval(g, W * (k < 4 ? R() * 0.12 : 0.9 + R() * 0.12), H - R() * H * 0.1, 8 + R() * 12, 6 + R() * 6, '#0e0806'); g.strokeStyle = '#120a06'; g.lineWidth = 3; g.beginPath(); g.moveTo(W * 0.7, -2); g.quadraticCurveTo(W * 0.74, H * 0.12, W * 0.72, H * 0.22); g.stroke(); },
+    dy(g, W, H, fy, t) { const R = seeded(19); g.fillStyle = '#6a5038'; for (let i = 0; i < 6; i++) { const x = W * (0.25 + R() * 0.55), p = (t * (0.3 + R() * 0.3) + R()) % 1; if (p < 0.6) g.fillRect(Math.round(x), Math.round(H * 0.16 + p / 0.6 * (fy - H * 0.16)), 1, 1); } },
+    fx(g, W, H, fy, t) { motes(g, W, H, t, 14, 4, 'rgba(255,220,160,.5)', W * 0.15, W * 0.4, H * 0.1, H * 0.6); },
+    lights: (W, H, fy, t) => [{x: W * 0.22, y: H * 0.285, r: W * 0.36 * flick(t, 1, 0.08), h: '#ffc070', a: 0.3, s: 0.8}],
+  },
+  drips: { // しずくの広間（鍾乳石がいっぱい）
+    amb: 'rgba(4,6,14,.66)',
+    far(g, W, H, fy) { g.fillStyle = lg(g, 0, 0, 0, fy, ['#0a0e18', '#16202e', '#1e2a38']); g.fillRect(0, 0, W, fy + 4); const R = seeded(22); for (let k = 0; k < 18; k++) { const x = R() * W; stal(g, x, 0, fy * (0.15 + R() * 0.4), 2 + R() * 4, '#1a2230'); stag(g, R() * W, fy + 2, fy * (0.1 + R() * 0.3), 2 + R() * 5, '#1a2230'); } },
+    mid(g, W, H, fy) { const R = seeded(44);
+      floor3(g, W, H, fy, '#3a4048', '#12161c', R, 40, '#2a3038', 'rgba(200,230,255,.16)');
+      for (const [x, y, rx] of [[0.3, 0.75, 0.12], [0.62, 0.66, 0.08], [0.82, 0.9, 0.1]]) { oval(g, W * x, fy + (H - fy) * y, W * rx, (H - fy) * 0.06, '#1a2a3a'); oval(g, W * x - W * rx * 0.3, fy + (H - fy) * y - 1, W * rx * 0.4, 1, 'rgba(160,210,255,.35)'); }
+      ceil3(g, W, H * 0.08, H * 0.03, R, '#2a3240', 22, H * 0.3, 'rgba(200,230,255,.12)');
+      for (let k = 0; k < 6; k++) stag(g, W * (0.05 + R() * 0.9), fy + (H - fy) * (0.1 + R() * 0.3), H * (0.08 + R() * 0.12), 3 + R() * 4, '#3a4250', 'rgba(220,240,255,.12)');
+    },
+    near(g, W, H, fy) { stal(g, W * 0.06, -2, H * 0.46, W * 0.06, '#05070c', 'rgba(200,230,255,.08)'); stal(g, W * 0.2, -2, H * 0.24, W * 0.03, '#05070c'); stal(g, W * 0.9, -2, H * 0.38, W * 0.05, '#05070c'); stag(g, W * 0.97, H + 2, H * 0.3, W * 0.05, '#05070c'); },
+    dy(g, W, H, fy, t) { for (let i = 0; i < 7; i++) { const x = W * (0.1 + ((i * 0.37) % 0.85)), y0 = H * (0.18 + (i % 3) * 0.06), yb = fy + (H - fy) * (0.15 + (i % 4) * 0.2), per = 1.6 + i * 0.37, p = ((t + i * 0.9) % per) / per, T = 0.45; if (p < T) { const y = y0 + (yb - y0) * (p / T) ** 2; g.fillStyle = 'rgba(180,220,255,.85)'; g.fillRect(Math.round(x), Math.round(y), 1, 2); } else if (p < T + 0.35) { const q = (p - T) / 0.35; g.strokeStyle = `rgba(180,220,255,${(0.7 * (1 - q)).toFixed(2)})`; g.lineWidth = 1; g.beginPath(); g.ellipse(x, yb, 1 + q * 7, 0.5 + q * 2, 0, 0, Math.PI * 2); g.stroke(); } } },
+    fx(g, W, H, fy, t) { beam(g, W * 0.48, 0, W * 0.025, W * 0.52, fy + 10, W * 0.08, 'rgba(190,225,255,.22)'); motes(g, W, H, t, 16, 5, 'rgba(210,235,255,.6)', W * 0.42, W * 0.6, 0, fy); },
+    lights: (W, H, fy, t) => [{x: W * 0.5, y: H * 0.02, r: W * 0.5, h: '#c8e4ff', a: 0.22, s: 0.9}],
+  },
+  treasure: { // 宝の部屋（たいまつ）
+    amb: 'rgba(8,4,6,.7)',
+    far(g, W, H, fy) { g.fillStyle = lg(g, 0, 0, 0, fy, ['#140c0c', '#22161a', '#2a1c1e']); g.fillRect(0, 0, W, fy + 4); for (let r = 0; r < 6; r++) for (let c = -1; c < W / 14 + 1; c++) { g.fillStyle = (r + c) % 3 ? '#2e2022' : '#342426'; g.fillRect(Math.round(c * 14 + (r % 2) * 7), Math.round(fy * 0.3 + r * fy * 0.12), 13, Math.round(fy * 0.12) - 1); } },
+    mid(g, W, H, fy) { const R = seeded(61);
+      floor3(g, W, H, fy, '#3a2a24', '#140c0a', R, 30, '#2a1c18', 'rgba(255,200,140,.14)');
+      for (const [x, w, h] of [[0.12, 0.14, 0.2], [0.88, 0.16, 0.24], [0.5, 0.1, 0.1]]) { const cx = W * x, by = fy + 4; for (let k = 0; k < 40; k++) { const a = R() * Math.PI, rr = R(); oval(g, cx + Math.cos(a) * W * w * rr, by - Math.sin(a) * H * h * rr * 0.9, 2.4, 1.3, R() < 0.8 ? '#d8a830' : '#f0d060'); } oval(g, cx, by - H * h * 0.15, W * w * 0.4, 2, 'rgba(255,240,170,.5)'); }
+      ceil3(g, W, H * 0.07, H * 0.02, R, ROCK.d, 8, H * 0.1);
+      for (const x of [0.28, 0.72]) { const tx = W * x, ty = fy * 0.42; g.fillStyle = '#3a3a42'; g.fillRect(Math.round(tx - 3), Math.round(ty + 6), 6, 2); g.fillStyle = '#5a3a1e'; g.fillRect(Math.round(tx - 1), Math.round(ty), 2, 10); }
+      
+    },
+    near(g, W, H, fy) { const R = seeded(2); for (let k = 0; k < 12; k++) oval(g, W * (k < 6 ? R() * 0.14 : 0.88 + R() * 0.14), H - R() * 8, 3 + R() * 5, 2 + R() * 2, k % 3 ? '#1a1006' : '#2a1a08'); stal(g, W * 0.95, -2, H * 0.3, W * 0.05, '#070406'); },
+    dy(g, W, H, fy, t) { for (const [i, x] of [[0, 0.28], [1, 0.72]]) { const tx = W * x, ty = fy * 0.42, f = flick(t, i, 0.3); oval(g, tx, ty - 2, 2.6 * f, 4 * f, '#ff8a2a'); oval(g, tx, ty - 1, 1.4, 2.4 * f, '#ffe080'); } },
+    fx(g, W, H, fy, t) { const R = seeded(90); for (let i = 0; i < 9; i++) { const x = W * (R() < 0.5 ? 0.05 + R() * 0.2 : 0.75 + R() * 0.2), y = fy - R() * H * 0.15, a = Math.sin(t * 2.4 + i * 1.7); sparkle(g, x, y, (a - 0.5) * 2, 'rgba(255,250,210,A)'); } for (const [i, x] of [[0, 0.28], [1, 0.72]]) { const tx = W * x, ty = fy * 0.42; for (let k = 0; k < 4; k++) { const p = (t * 0.9 + k * 0.25 + i * 0.1) % 1; g.fillStyle = `rgba(255,180,80,${(1 - p).toFixed(2)})`; g.fillRect(Math.round(tx + Math.sin(t * 3 + k) * 3), Math.round(ty - 4 - p * 18), 1, 1); } } },
+    lights: (W, H, fy, t) => [0.28, 0.72].map((x, i) => ({x: W * x, y: fy * 0.42 - 2, r: W * 0.42 * flick(t, i, 0.12), h: '#ffa040', a: 0.32, s: 0.9})),
+  },
+  lake: { // 地底湖（天井に光る虫）
+    amb: 'rgba(2,6,14,.7)',
+    far(g, W, H, fy) { g.fillStyle = lg(g, 0, 0, 0, fy, ['#04060e', '#0a1420', '#0e1c2c']); g.fillRect(0, 0, W, fy + 4); const R = seeded(5); for (let k = 0; k < 9; k++) stag(g, R() * W, fy - 4, fy * (0.06 + R() * 0.12), 4 + R() * 8, '#0a121c'); g.fillStyle = '#0a121c'; g.fillRect(0, fy - 6, W, 6); },
+    mid(g, W, H, fy) { const R = seeded(70);
+      g.fillStyle = lg(g, 0, fy, 0, H, ['#0e2a44', '#071420']); g.fillRect(0, fy, W, H - fy);
+      for (let k = 0; k < 14; k++) { const y = fy + (H - fy) * (k / 14) ** 1.5 + 2; g.fillStyle = 'rgba(120,200,255,.08)'; g.fillRect(0, Math.round(y), W, 1); }
+      shape(g, [[-4, H + 4], [-4, fy + (H - fy) * 0.55], [W * 0.18, fy + (H - fy) * 0.62], [W * 0.4, fy + (H - fy) * 0.86], [W * 0.46, H + 4]], '#1e242e'); oval(g, W * 0.2, fy + (H - fy) * 0.64, W * 0.12, 1, 'rgba(160,210,255,.3)');
+      ceil3(g, W, H * 0.12, H * 0.04, R, '#0c1018', 12, H * 0.14);
+    },
+    near(g, W, H, fy) { stag(g, W * 0.98, H + 2, H * 0.36, W * 0.06, '#03050a', 'rgba(140,200,255,.08)'); stal(g, W * 0.3, -2, H * 0.2, W * 0.04, '#03050a'); },
+    dy(g, W, H, fy, t) { const R = seeded(13); for (let i = 0; i < 60; i++) { const x = R() * W, y = H * (0.02 + R() * 0.16), a = 0.45 + 0.45 * Math.sin(t * (0.8 + R()) + i); g.fillStyle = `rgba(120,255,220,${a.toFixed(2)})`; g.fillRect(Math.round(x), Math.round(y), 1, 1); } for (let i = 0; i < 40; i++) { const x = R() * W, y = fy + 3 + R() * (H - fy) * 0.5, a = 0.2 + 0.2 * Math.sin(t * 1.3 + i + x * 0.1); g.fillStyle = `rgba(120,255,220,${a.toFixed(2)})`; g.fillRect(Math.round(x + Math.sin(t + i) * 1.5), Math.round(y), 2, 1); } for (let k = 0; k < 3; k++) { const q = (t * 0.25 + k / 3) % 1; g.strokeStyle = `rgba(150,220,255,${(0.4 * (1 - q)).toFixed(2)})`; g.lineWidth = 1; g.beginPath(); g.ellipse(W * 0.72, fy + (H - fy) * 0.5, W * 0.05 + q * W * 0.22, 2 + q * 7, 0, 0, Math.PI * 2); g.stroke(); } },
+    fx(g, W, H, fy, t) { },
+    lights: (W, H, fy, t) => [{x: W * 0.72, y: fy + (H - fy) * 0.5, r: W * 0.42, h: '#6ad8ff', a: 0.22, s: 0.75}, {x: W * 0.5, y: H * 0.08, r: W * 0.5, h: '#7affe0', a: 0.12, s: 0.4}],
+  },
+  mine: { // 廃坑（ゆれるランプとレール）
+    amb: 'rgba(6,5,8,.7)',
+    far(g, W, H, fy) { g.fillStyle = '#0a0808'; g.fillRect(0, 0, W, H); for (let k = 6; k >= 1; k--) { const w = W * 0.07 * k, h = fy * 0.15 * k, x = W * 0.5 - w / 2, y = fy * 0.95 - h; g.fillStyle = ['#050404', '#141010', '#1e1814', '#2a2018', '#34281e', '#3e3024'][k - 1]; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h + 3)); } },
+    mid(g, W, H, fy) { const R = seeded(88);
+      floor3(g, W, H, fy, '#3e3430', '#14100e', R, 40, '#2a2220', 'rgba(255,220,170,.12)');
+      for (const s of [-1, 1]) { g.strokeStyle = '#8a8a92'; g.lineWidth = 2; g.beginPath(); g.moveTo(W * 0.5 + s * W * 0.02, fy); g.lineTo(W * 0.5 + s * W * 0.3, H); g.stroke(); }
+      for (let k = 0; k < 9; k++) { const q = (k / 9) ** 1.6, y = fy + (H - fy) * q, hw = W * (0.03 + q * 0.32); g.fillStyle = '#4a3220'; g.fillRect(Math.round(W * 0.5 - hw), Math.round(y), Math.round(hw * 2), Math.max(1, Math.round(1 + q * 4))); }
+      for (const [x, w] of [[0.08, 0.06], [0.86, 0.06], [0.3, 0.03], [0.67, 0.03]]) { const h = x > 0.2 && x < 0.8 ? fy * 0.7 : H; g.fillStyle = lg(g, W * x, 0, W * (x + w), 0, ['#8a6a42', '#4a3420']); g.fillRect(Math.round(W * x), Math.round(x > 0.2 && x < 0.8 ? fy * 0.25 : 0), Math.round(W * w), Math.round(h)); }
+      g.fillStyle = '#6a4a2c'; g.fillRect(0, Math.round(H * 0.06), W, Math.round(H * 0.05)); g.fillRect(Math.round(W * 0.3), Math.round(fy * 0.25), Math.round(W * 0.4), Math.round(H * 0.03));
+      for (let k = 0; k < 14; k++) { const x = R() * W, y = H * (0.12 + R() * 0.4); oval(g, x, y, 1.6, 1, R() < 0.5 ? '#d8b040' : '#7ae0ff'); }
+      wall3(g, W, H, -1, W * 0.04, R, '#1a1614'); wall3(g, W, H, 1, W * 0.03, R, '#1a1614');
+    },
+    near(g, W, H, fy) { g.fillStyle = '#0c0806'; g.fillRect(0, 0, W, Math.round(H * 0.05)); g.fillRect(Math.round(W * 0.97), 0, Math.round(W * 0.05), H); g.fillRect(-2, 0, Math.round(W * 0.035), H); },
+    dy(g, W, H, fy, t) { const a = Math.sin(t * 1.4) * 0.35, px = W * 0.4, py = H * 0.11, l = H * 0.12, lx = px + Math.sin(a) * l, ly = py + Math.cos(a) * l; g.strokeStyle = '#2a2a2a'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py); g.lineTo(lx, ly); g.stroke(); g.fillStyle = '#3a3a42'; g.fillRect(Math.round(lx - 3), Math.round(ly), 6, 2); g.fillStyle = '#ffe0a0'; g.fillRect(Math.round(lx - 2), Math.round(ly + 2), 4, 4); g.fillStyle = '#3a3a42'; g.fillRect(Math.round(lx - 3), Math.round(ly + 6), 6, 1); },
+    fx(g, W, H, fy, t) { const R = seeded(31); for (let i = 0; i < 8; i++) { const x = R() * W, y = H * (0.12 + R() * 0.4), a = Math.sin(t * 2 + i * 2.3); sparkle(g, x, y, (a - 0.6) * 2.5, 'rgba(255,255,220,A)'); } },
+    lights: (W, H, fy, t) => { const a = Math.sin(t * 1.4) * 0.35; return [{x: W * 0.4 + Math.sin(a) * H * 0.12, y: H * 0.11 + Math.cos(a) * H * 0.12 + 4, r: W * 0.48, h: '#ffd080', a: 0.3, s: 1}]; },
+  },
+  camp: { // 探検家のキャンプ（たき火）
+    amb: 'rgba(6,4,10,.74)',
+    far(g, W, H, fy) { g.fillStyle = lg(g, 0, 0, 0, fy, ['#08060c', '#120e16', '#1a141c']); g.fillRect(0, 0, W, fy + 4); const R = seeded(36); for (let k = 0; k < 8; k++) stag(g, R() * W, fy + 2, fy * (0.2 + R() * 0.3), 5 + R() * 7, '#141018'); },
+    mid(g, W, H, fy) { const R = seeded(48);
+      floor3(g, W, H, fy, '#30262a', '#100c0e', R, 50, '#221a1e', 'rgba(255,200,140,.14)');
+      ceil3(g, W, H * 0.1, H * 0.04, R, ROCK.d, 12, H * 0.16);
+      const tx = W * 0.14, ty = fy + 6; shape(g, [[tx - W * 0.1, ty], [tx, ty - H * 0.22], [tx + W * 0.1, ty]], '#6a5a3a'); shape(g, [[tx - W * 0.02, ty], [tx, ty - H * 0.2], [tx + W * 0.03, ty]], '#1a120c'); shape(g, [[tx, ty - H * 0.22], [tx + W * 0.1, ty], [tx + W * 0.07, ty]], '#4e422a');
+      const fx = W * 0.5, fyy = fy + (H - fy) * 0.25; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; oval(g, fx + Math.cos(a) * 9, fyy + Math.sin(a) * 3, 3, 2, '#4a4248'); }
+      g.strokeStyle = '#3a2414'; g.lineWidth = 2; g.beginPath(); g.moveTo(fx - 7, fyy + 1); g.lineTo(fx + 6, fyy - 3); g.moveTo(fx + 7, fyy + 1); g.lineTo(fx - 6, fyy - 3); g.stroke();
+      for (const [x, y] of [[0.26, 0.15], [0.3, 0.2], [0.85, 0.3]]) { g.fillStyle = '#d8c8a0'; g.fillRect(Math.round(W * x), Math.round(fy + (H - fy) * y), 6, 4); g.fillStyle = '#8a7a5a'; g.fillRect(Math.round(W * x) + 1, Math.round(fy + (H - fy) * y) + 1, 4, 1); }
+    },
+    near(g, W, H, fy) { stag(g, W * 0.02, H + 2, H * 0.34, W * 0.06, '#050307'); stal(g, W * 0.9, -2, H * 0.32, W * 0.05, '#050307'); },
+    dy(g, W, H, fy, t) { const fx = W * 0.5, fyy = fy + (H - fy) * 0.25; for (let k = 0; k < 3; k++) { const f = flick(t, k, 0.35); oval(g, fx + (k - 1) * 3, fyy - 3 * f, 3 * f, 6 * f, k === 1 ? '#ffb040' : '#ff6a20'); } oval(g, fx, fyy - 3, 2, 4 * flick(t, 5, 0.3), '#fff0a0'); },
+    fx(g, W, H, fy, t) { const fx = W * 0.5, fyy = fy + (H - fy) * 0.25; for (let k = 0; k < 10; k++) { const p = (t * 0.5 + k / 10) % 1; g.fillStyle = `rgba(255,170,70,${(1 - p).toFixed(2)})`; g.fillRect(Math.round(fx + Math.sin(t * 2 + k * 2) * (3 + p * 10)), Math.round(fyy - 8 - p * H * 0.4), 1, 1); } },
+    lights: (W, H, fy, t) => [{x: W * 0.5, y: fy + (H - fy) * 0.25 - 4, r: W * 0.55 * flick(t, 2, 0.1), h: '#ff9a40', a: 0.35, s: 1}],
+  },
+  crystal: { // 水晶の洞窟
+    amb: 'rgba(6,4,18,.68)',
+    far(g, W, H, fy) { g.fillStyle = lg(g, 0, 0, 0, fy, ['#0a0618', '#160e2c', '#1e1438']); g.fillRect(0, 0, W, fy + 4); const R = seeded(57); for (let k = 0; k < 14; k++) crystal3(g, R() * W, fy + 2, fy * (0.15 + R() * 0.35), 3 + R() * 5, R() < 0.5 ? '#3a4a8a' : '#5a3a8a', (R() - 0.5) * 0.3); },
+    mid(g, W, H, fy) { const R = seeded(66);
+      floor3(g, W, H, fy, '#2a2240', '#0c0a18', R, 40, '#1e1830', 'rgba(170,220,255,.16)');
+      ceil3(g, W, H * 0.08, H * 0.04, R, '#120c22', 8, H * 0.12);
+      for (let k = 0; k < 7; k++) crystal3(g, W * (0.5 + (R() - 0.5) * 0.5), H * 0.09, -H * (0.06 + R() * 0.1), 2 + R() * 3, '#5aa8e8');
+      for (const [x, y, h, w, c, l] of [[0.06, 0.95, 0.5, 0.05, '#4ad0f0', 0.15], [0.14, 0.8, 0.32, 0.035, '#8a6af0', -0.1], [0.92, 0.9, 0.46, 0.05, '#4ad0f0', -0.12], [0.84, 0.7, 0.25, 0.03, '#c86af0', 0.1], [0.45, 0.12, 0.1, 0.015, '#8a6af0', 0], [0.58, 0.1, 0.14, 0.02, '#4ad0f0', 0.1]]) crystal3(g, W * x, fy + (H - fy) * y, H * h, W * w, c, l);
+    },
+    near(g, W, H, fy) { crystal3(g, W * 0.01, H + 2, H * 0.4, W * 0.05, '#0e1030', 0.25); crystal3(g, W * 0.99, H + 4, H * 0.5, W * 0.06, '#0e1030', -0.2); },
+    dy(g, W, H, fy, t) { },
+    fx(g, W, H, fy, t) { const R = seeded(29); for (let i = 0; i < 14; i++) { const x = R() * W, y = H * (0.1 + R() * 0.8), a = Math.sin(t * 1.8 + i * 1.9); sparkle(g, x, y, (a - 0.55) * 2.2, 'rgba(210,240,255,A)'); } const s = (t * 0.12) % 1; beam(g, W * 0.06, fy + (H - fy) * 0.5, 2, W * (0.3 + s * 0.4), 0, W * 0.04, 'rgba(140,220,255,.12)'); },
+    lights: (W, H, fy, t) => [[0.06, 0.6, '#5ad8ff'], [0.92, 0.58, '#5ad8ff'], [0.14, 0.62, '#a87aff'], [0.84, 0.5, '#ff7aff']].map(([x, y, h], i) => ({x: W * x, y: fy + (H - fy) * y - H * 0.18, r: W * 0.3 * (0.88 + 0.12 * Math.sin(t * 1.5 + i * 1.7)), h, a: 0.26, s: 0.75})),
+  },
+  lair: { // 竜の寝床（奥に海へぬける穴）
+    amb: 'rgba(6,6,14,.64)',
+    far(g, W, H, fy) {
+      g.fillStyle = lg(g, 0, 0, 0, fy, ['#0c0a14', '#18141e', '#201a22']); g.fillRect(0, 0, W, fy + 4);
+      const ox = W * 0.78, oy = fy * 0.55; oval(g, ox, oy, W * 0.15, fy * 0.34, '#2a2a3a');
+      g.fillStyle = lg(g, 0, oy - fy * 0.3, 0, oy + fy * 0.3, ['#8ad0ff', '#d8f0ff', '#3a8ad8', '#1a5aa8']); g.beginPath(); g.ellipse(ox, oy, W * 0.13, fy * 0.3, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff'; g.fillRect(Math.round(ox - W * 0.13), Math.round(oy + fy * 0.02), Math.round(W * 0.26), 1);
+      oval(g, ox - W * 0.05, oy - fy * 0.15, 5, 2, 'rgba(255,255,255,.9)'); oval(g, ox + W * 0.04, oy - fy * 0.2, 7, 2, 'rgba(255,255,255,.8)');
+      const R = seeded(16); for (let k = 0; k < 10; k++) stag(g, R() * W, fy + 2, fy * (0.1 + R() * 0.25), 4 + R() * 8, '#181420');
+    },
+    mid(g, W, H, fy) { const R = seeded(95);
+      floor3(g, W, H, fy, '#34302e', '#100e10', R, 45, '#262224', 'rgba(220,235,255,.14)');
+      for (let k = 0; k < 60; k++) { const a = R() * Math.PI, rr = R(); oval(g, W * 0.72 + Math.cos(a) * W * 0.22 * rr, fy + 6 - Math.sin(a) * H * 0.08 * rr, 2.4, 1.3, R() < 0.8 ? '#c89a30' : '#f0d060'); }
+      for (let k = 0; k < 5; k++) { const x = W * (0.1 + R() * 0.3), y = fy + (H - fy) * (0.3 + R() * 0.5); oval(g, x, y, 4, 1.4, '#d8d0c0'); oval(g, x + 4, y - 1, 1.6, 1.6, '#d8d0c0'); }
+      ceil3(g, W, H * 0.07, H * 0.03, R, ROCK.d, 16, H * 0.2, 'rgba(200,230,255,.08)');
+    },
+    near(g, W, H, fy) { stal(g, W * 0.04, -2, H * 0.5, W * 0.07, '#04040a', 'rgba(200,230,255,.08)'); stal(g, W * 0.2, -2, H * 0.22, W * 0.03, '#04040a'); stag(g, W * 0.0, H + 2, H * 0.3, W * 0.08, '#04040a'); for (let k = 0; k < 5; k++) oval(g, W * (0.92 + k * 0.03), H - (k % 2) * 4, 8, 5, '#04040a'); },
+    dy(g, W, H, fy, t) { for (let i = 0; i < 2; i++) { const p = (t * 0.03 + i * 0.5) % 1, x = W * (0.7 + p * 0.16), y = fy * (0.4 + Math.sin(t * 2 + i) * 0.02); g.fillStyle = '#2a3a5a'; g.fillRect(Math.round(x - 2), Math.round(y), 2, 1); g.fillRect(Math.round(x), Math.round(y - 1), 2, 1); g.fillRect(Math.round(x + 2), Math.round(y), 2, 1); } },
+    fx(g, W, H, fy, t) { beam(g, W * 0.78, fy * 0.55, W * 0.1, W * 0.35, H, W * 0.3, 'rgba(190,230,255,.2)'); motes(g, W, H, t, 24, 11, 'rgba(220,240,255,.6)', W * 0.3, W * 0.9, fy * 0.3, H); },
+    lights: (W, H, fy, t) => [{x: W * 0.78, y: fy * 0.55, r: W * 0.7, h: '#cfeaff', a: 0.3, s: 1}],
+  },
+};
+// 光の計算：暗やみの板に光の穴をあけて重ね、光の色を足す
+let darkC = null;
+function lightPass(g, W, H, amb, lights) {
+  if (!darkC) darkC = document.createElement('canvas');
+  if (darkC.width !== W || darkC.height !== H) { darkC.width = W; darkC.height = H; }
+  const dg = darkC.getContext('2d'); dg.globalCompositeOperation = 'source-over'; dg.clearRect(0, 0, W, H);
+  const v = dg.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.2, W / 2, H * 0.55, Math.max(W, H) * 0.75); v.addColorStop(0, amb); v.addColorStop(1, 'rgba(2,1,6,.92)'); dg.fillStyle = v; dg.fillRect(0, 0, W, H);
+  dg.globalCompositeOperation = 'destination-out';
+  for (const L of lights) { const gr = dg.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r); gr.addColorStop(0, `rgba(0,0,0,${Math.min(1, L.s).toFixed(2)})`); gr.addColorStop(0.45, `rgba(0,0,0,${(L.s * 0.55).toFixed(2)})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); dg.fillStyle = gr; dg.fillRect(L.x - L.r, L.y - L.r, L.r * 2, L.r * 2); }
+  dg.globalCompositeOperation = 'source-over'; g.drawImage(darkC, 0, 0);
+  g.globalCompositeOperation = 'lighter';
+  for (const L of lights) { if (!L.a) continue; const [r, gg, b] = hexRGB(L.h); glow(g, L.x, L.y, L.r * 0.6, `rgba(${r},${gg},${b},${L.a.toFixed(2)})`); }
+  g.globalCompositeOperation = 'source-over';
+}
+const bg3Cache = {};
+function bg3Layer(key, part, w, H) {
+  const id = `${key}|${part}|${w}|${H}`; let c = bg3Cache[id];
+  if (!c) { if (Object.keys(bg3Cache).length > 9) for (const k in bg3Cache) delete bg3Cache[k];
+    c = bg3Cache[id] = document.createElement('canvas'); c.width = w; c.height = H; BG3[key][part](c.getContext('2d'), w, H, Math.round(H * 0.58)); }
+  return c;
+}
+// cam：カメラのゆれ。奥は逆に少し、手前は大きく動く
+function drawBg3(g, key, W, H, t, cam) {
+  const B = BG3[key] || BG3.entrance, p = Math.ceil(W * 0.06), fy = Math.round(H * 0.58);
+  g.drawImage(bg3Layer(key, 'far', W + p * 2, H), Math.round(-p - cam * 0.5), 0);
+  g.drawImage(bg3Layer(key, 'mid', W, H), 0, 0); B.dy(g, W, H, fy, t);
+}
+function drawNear3(g, key, W, H, cam) { const p = Math.ceil(W * 0.06); g.drawImage(bg3Layer(key in BG3 ? key : 'entrance', 'near', W + p * 2, H), Math.round(-p + cam * 1.6), 0); }
+// 光るもの（キャラが持っている明かり）：スプライトの中の場所、色、明るさの届く広さ
+const GLOW3 = {hero3: [11.3, 42, '#ffc870', 0.42], kinoko: [24, 18, '#5af0ff', 0.4], mogura: [24, 11, '#fff0b0', 0.36], golem: [24, 10, '#7af0ff', 0.32], ryu: [14, 13, '#ffd23f', 0.18]};
+// キャラを描いたあと：手前の岩 → 光の計算 → 光の粒 → キャラのふちの光
+function post3(g, key, W, H, t, cam, ents) {
+  const B = BG3[key] || BG3.entrance, fy = Math.round(H * 0.58);
+  drawNear3(g, key, W, H, cam);
+  const L = B.lights(W, H, fy, t).slice();
+  for (const e of ents) L.push({x: e.x + e.s / 2, y: e.y + e.s * 0.45, r: e.s * 0.9, h: '#ffffff', a: 0, s: 0.5 * e.a, fill: 1});
+  for (const e of ents) { const f = GLOW3[e.spr]; if (f && e.a > 0.05) L.push({x: e.x + f[0] / 48 * e.s, y: e.y + f[1] / 48 * e.s, r: W * f[3] * flick(t, e.spr.length, e.spr === 'hero3' ? 0.07 : 0.03), h: f[2], a: 0.2, s: 0.95 * e.a, own: e}); }
+  lightPass(g, W, H, B.amb, L);
+  g.globalCompositeOperation = 'lighter'; B.fx(g, W, H, fy, t);
+  for (const e of ents) {
+    if (e.a <= 0.05) continue; let best = null, bw = 0; const cx = e.x + e.s / 2, cy = e.y + e.s / 2;
+    for (const l of L) { if (l.own === e || l.fill) continue; const dd = Math.hypot(l.x - cx, l.y - cy), w = l.s * Math.max(0, 1 - dd / (l.r * 1.5)); if (w > bw) { bw = w; best = l; } }
+    if (!best || bw < 0.04) continue;
+    const dir = ((Math.round(Math.atan2(best.y - cy, best.x - cx) / (Math.PI / 4)) % 8) + 8) % 8;
+    g.globalAlpha = Math.min(0.9, 0.25 + bw) * e.a; g.drawImage(rimSprite(e.spr, dir, best.h), Math.round(e.x), Math.round(e.y), e.s, e.s); g.globalAlpha = 1;
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+
 // ================= 物語 =================
 // 敵の手のくせは会話の中にだけ出す（説明はしない）
 const CH1 = [
@@ -490,7 +922,7 @@ const CH1 = [
     before: [['弟', 'むにゃ……おにいちゃん、どこいくの……'], ['勇者', '冒険だよ。じゃんけんで勝ったら通してくれ'], ['弟', 'むにゃ……さっきとおなじ夢……ずっと、おなじ……']],
     mid: ['弟', 'おなじの……おなじのが、すき……'],
     after: [['弟', 'まけた……。これ、ぼくのまくら。つかれたら、ねてね'], ['勇者', 'ありがとう。おみやげ、いっぱい買ってくる']], lose: ['弟', 'ぐう……']},
-  {foe: 'cat', name: '台所のネコ', bg: 'kitchen', hp: 18, atk: 4, ai: {w: [1, 1, 6]}, item: ['onigiri', 2],
+  {foe: 'cat', name: '台所のネコ', bg: 'kitchen', hp: 18, atk: 4, ai: {w: [1, 1, 8]}, item: ['onigiri', 2],
     before: [['ネコ', 'ニャ。ここを通りたければ、この肉球に勝つニャ'], ['勇者', 'その手、ずっとひらいてるけど……'], ['ネコ', 'ネコの手は、いつだってひらいてるのニャ']],
     after: [['ネコ', 'ニャ……。おわびに、台所のおにぎりを持っていくニャ'], ['勇者', '母さんのおにぎりだ']], lose: ['ネコ', 'ニャハハ、出直してくるニャ']},
   {foe: 'fridge', name: '冷蔵庫', bg: 'kitchen', hp: 26, atk: 5, ai: {w: [6, 1, 1]},
@@ -598,9 +1030,52 @@ const CH3 = [
     mid: ['オーナー', 'ふむ……。商売は、相手がさっき出した手を、読むものだよ'],
     after: [['オーナー', 'ば、ばかな……。このわたしが'], ['勇者', '商店街のラーメン屋、知ってる？'], ['オーナー', '……知っているとも。子どものころ、毎週、父と食べに行った'], ['オーナー', '大将は、こわい顔で、チャーシューを1枚おまけしてくれた'], ['オーナー', '……いつから、勝ち負けばかり見ていたんだろうな'], ['オーナー', '今度の日曜、商店街でお祭りをやろう。うちのお客さんを、商店街へ案内するよ'], ['オーナー', 'それと、きみ。この街の地下には、古い洞窟があるらしい。行くなら、気をつけたまえ']], lose: ['オーナー', 'またのご来店を']},
 ];
+// 第4章 洞窟（街の地下。40年まよっている探検家と、出口を守る竜）
+const CH4 = [
+  {foe: 'koumori', name: '入り口のコウモリ', bg: 'entrance', hp: 430, atk: 35, ai: {w: [1, 1, 6]},
+    before: [['勇者', 'ここが、モールのオーナーが言ってた洞窟……。つめたい風だ'], ['コウモリ', 'キキッ。あかりを持ってくるな、まぶしいだろ'], ['コウモリ', 'この入り口は、おれたちの家だ。つばさをバサッとひろげて、追いかえしてやる！']],
+    mid: ['コウモリ', 'バサッ、バサッ……。つばさが、つかれてきた'],
+    after: [['コウモリ', 'キキ……まいった。奥へ行くなら、足もとに気をつけな'], ['コウモリ', 'ずっと奥に、あかりをつけたまま帰ってこない人間がいる'], ['勇者', '人が？　この洞窟に？'], ['コウモリ', 'もう、ずいぶん長いことな']], lose: ['コウモリ', 'キキッ、まぶしいのは、もうごめんだ']},
+  {foe: 'kinoko', name: '光るキノコ', bg: 'grotto', hp: 450, atk: 36, ai: {seq: ['rock', 'paper', 'paper']},
+    before: [['勇者', 'うわあ……キノコが光ってる'], ['キノコ', 'ぽわん。ここは、日の光がとどかない広間。わたしたちが、かわりに光るの'], ['キノコ', 'つぼんで、ひらいて、ひらいて。つぼんで、ひらいて、ひらいて。ずっと、そうやって光ってきたの']],
+    mid: ['キノコ', 'ぽわ……。わたしの光りかた、おぼえちゃった？'],
+    after: [['キノコ', 'ぽわん……。強いのね'], ['キノコ', 'ねえ、外には、もっと明るい光があるって、ほんと？'], ['勇者', 'お日さまっていうんだ。まぶしくて、あったかい'], ['キノコ', 'いいなあ。わたし、ここで光るのも、きらいじゃないけど']], lose: ['キノコ', 'ぽわん。また光りに来てね']},
+  {foe: 'mogura', name: '穴ほりモグラ', bg: 'tunnel', hp: 470, atk: 37, ai: {stay: 0.8}, item: ['gyunyu', 2],
+    before: [['モグラ', 'ほりほり、ほりほり。だれだい、おいらのトンネルに'], ['勇者', '奥へ行きたいんだ'], ['モグラ', 'いいかい、うまく掘れた道は、もういちど掘る。かたい岩にぶつかったら、すぐべつの道。これが、モグラのやりかただ']],
+    mid: ['モグラ', 'あれっ、こっちの道は、かたいぞ……ほりなおし！'],
+    after: [['モグラ', 'ほりほり……まいった。牛乳でものんで、ひと休みしな'], ['モグラ', 'この先の古い線路は、むかし人間が石をほっていたあとさ'], ['モグラ', 'みんな、とつぜんいなくなっちまった。トロッコだけ、おいてけぼりで']], lose: ['モグラ', 'ほりなおして、おいで']},
+  {foe: 'shonyu', name: 'しずくの鍾乳石', bg: 'drips', hp: 490, atk: 37, ai: {repeat: 0.85},
+    before: [['鍾乳石', 'ぽたり……ぽたり……'], ['勇者', '石が、しゃべった'], ['鍾乳石', 'わしは、千年、同じしずくを落として、ここまで大きくなった。同じことを、同じように。それが、わしじゃ']],
+    mid: ['鍾乳石', 'ぽたり……。まだ、まだ同じしずくを落とすぞ'],
+    after: [['鍾乳石', 'ぽたり……。千年で、はじめて、しずくが止まった'], ['鍾乳石', 'あの探検家も、よく、このしずくで水をくんでいった'], ['勇者', '探検家？'], ['鍾乳石', '竜をさがしておる、と言っておった。もう、ずっと前のことじゃ']], lose: ['鍾乳石', 'ぽたり……。また千年後に']},
+  {foe: 'mimic', name: '宝箱のミミック', bg: 'treasure', hp: 510, atk: 38, ai: {copy: 0.8}, item: ['onigiri', 2],
+    before: [['勇者', '宝箱だ！　金貨もいっぱい'], ['ミミック', 'ガバッ！　ひっかかったな'], ['ミミック', 'おれは、来たやつのまねをするのがとくいでね。きみがやること、そっくりそのまま、やりかえしてやる']],
+    mid: ['ミミック', 'ガチガチ……。なんで、まねしてるのに、勝てないんだ'],
+    after: [['ミミック', 'ガ……まいった。ほら、中身だ。おにぎりしか入ってないけどな'], ['ミミック', 'ここの金貨、ほんとは、ぜんぶ、おもちゃのメダルなんだ'], ['勇者', 'えっ'], ['ミミック', 'むかし、ここで遊んでた子どもたちが、宝物ごっこでおいていったのさ。みんな大人になって、来なくなった'], ['ミミック', 'おれは、それでも、この宝を守ってる']], lose: ['ミミック', 'ガバッ。またおいで']},
+  {foe: 'nushi', name: '地底湖のヌシ', bg: 'lake', hp: 530, atk: 39, ai: {counter: 0.8},
+    before: [['ヌシ', '……だれじゃ。水がゆれておる'], ['勇者', '真っ白なさかな……？'], ['ヌシ', 'わしには目がない。生まれてから、一度も光を見たことがない。じゃが、水のゆれで、おまえが今なにをしたか、ぜんぶわかる']],
+    mid: ['ヌシ', '……ほう。さっきのゆれと、ちがう'],
+    after: [['ヌシ', '……みごとじゃ'], ['ヌシ', 'のう、光とは、どんなものじゃ'], ['勇者', 'えっと……あったかくて、色がいっぱいあって……'], ['ヌシ', 'あったかい、か。それなら、わしも知っておる。おまえのあかりが近づくと、水が少しだけ、あったかくなる']], lose: ['ヌシ', '水がしずまるまで、待つがよい']},
+  {foe: 'torokko', name: '廃坑のトロッコ', bg: 'mine', hp: 555, atk: 40, ai: {seq: ['rock', 'scissors', 'scissors', 'paper']},
+    before: [['トロッコ', 'ゴトン……ガタン……'], ['勇者', 'トロッコが、ひとりで動いてる！'], ['トロッコ', 'グーンと出て、チョン、チョンと曲がって、パーッとくだる。毎日同じ線路を、ずっと走ってきた。もう、だれものせないのに']],
+    mid: ['トロッコ', 'ガタン……。カーブのたびに、読まれてる……'],
+    after: [['トロッコ', 'キキーッ……。ひさしぶりに、止まったよ'], ['トロッコ', 'ここで働いてた人たちは、石がとれなくなって、みんな街へ帰っていった'], ['トロッコ', 'それからは、あの探検家だけが、ときどき、おれに乗ってくれた'], ['勇者', 'その人、どこにいるの？'], ['トロッコ', 'この先の、テントさ']], lose: ['トロッコ', 'ゴトン。乗りおくれたね']},
+  {foe: 'tanken', name: 'まよった探検家', bg: 'camp', hp: 580, atk: 41, ai: {serve: 0.75, late: {stay: 0.8}}, item: ['makura', 1],
+    before: [['探検家', 'おお……人だ。人間だ！'], ['探検家', 'わしは、この洞窟に竜がいると聞いて、もぐってきた。……かれこれ、40年になる'], ['勇者', '40年も！？'], ['探検家', 'ひさしぶりの人間じゃ。うれしくて、ついつい、きみに合わせてしまいそうじゃよ。さあ、ひと勝負']],
+    mid: ['探検家', 'いかん、いかん。ここからは本気じゃ。うまくいった手は、かえんぞ'],
+    after: [['探検家', 'まいった。強いのう'], ['探検家', 'これを見てくれ。娘の写真じゃ。出てきたとき、まだ3つじゃった'], ['勇者', '帰らないの？'], ['探検家', '……帰る道を、とっくに忘れてしもうた。それに、竜をひと目見るまではと、意地をはって'], ['探検家', 'このまくらを持っていけ。竜は、水晶の広間の、さらに奥じゃ'], ['勇者', '竜に会えたら、いっしょに帰ろう']], lose: ['探検家', 'あせるな。わしなんか、40年じゃ']},
+  {foe: 'golem', name: '水晶の番人', bg: 'crystal', hp: 610, atk: 42, ai: {w: [6, 1, 1], late: {counter: 0.8}},
+    before: [['番人', 'ゴゴゴ……。この先は、竜のねむる場所'], ['勇者', '水晶でできた……ゴーレム！'], ['番人', 'わたしのこぶしは、水晶よりかたい。にぎったまま、千年、ここを守ってきた']],
+    mid: ['番人', 'ゴゴ……。水晶は、おまえのさっきの手を、うつしているぞ'],
+    after: [['番人', 'ゴ……ゴゴ……。通るがよい'], ['番人', '竜は、ずっと、ひとりで出口を守っている'], ['勇者', '出口？'], ['番人', 'この洞窟の、ほんとうの出口だ。その先には、海がある']], lose: ['番人', 'ゴゴゴ……。出なおせ']},
+  {foe: 'ryu', name: '地底の竜', bg: 'lair', hp: 730, atk: 45, ai: {stay: 0.8, late: {next: 0.8}}, item: ['onigiri', 3], boss: true,
+    before: [['竜', '……グルルル。ひさしぶりに、においのちがう客が来た'], ['勇者', 'ほんとうに、竜がいた……！'], ['竜', 'わしは、うまくいった炎は、もういちど吐く。しくじったら、すぐにやりかたをかえる。千年、そうやって勝ってきた']],
+    mid: ['竜', 'グル……。ならば、わしも、ひとつずつ、ずらしていこう'],
+    after: [['竜', '……みごとだ。人間に負けるのは、はじめてだ'], ['勇者', 'ねえ、ここに、40年、あなたをさがしてる人がいるんだ'], ['竜', 'あの、あかりの男か。知っておる。毎晩、テントで歌っておるのが、ここまで聞こえてくる'], ['竜', 'わしは、人がこわくて、ずっとかくれておった。……会ってやらねばな'], ['竜', 'うしろの岩をどかせば、海へ出る。あの男をつれて、外へ帰るがよい'], ['勇者', '海……！']], lose: ['竜', 'グルル……。また来い']},
+];
 // 全12章（章の名前は、たどり着くまで見せない）
 export const CHAPTERS = [
-  {name: 'いえ', stages: CH1}, {name: '学校', stages: CH2}, {name: '街', stages: CH3, hi: true}, {name: '洞窟'}, {name: '海'}, {name: '日本制覇・東'},
+  {name: 'いえ', stages: CH1}, {name: '学校', stages: CH2}, {name: '街', stages: CH3, hi: true}, {name: '洞窟', stages: CH4, hi: 2}, {name: '海'}, {name: '日本制覇・東'},
   {name: '日本制覇・西'}, {name: '空'}, {name: '宇宙'}, {name: '宇宙人の星'}, {name: '地下帝国'}, {name: '？？？'}];
 export const STAGES_PER = 10, TOTAL_STAGES = CHAPTERS.length * STAGES_PER;
 const ITEMS = {onigiri: {icon: '🍙', name: 'おにぎり'}, makura: {icon: '🛏️', name: 'まくら'}, gyunyu: {icon: '🥛', name: '牛乳'}};
@@ -693,7 +1168,7 @@ export function questInit(api) {
   function vs(S, seen) {
     const e = $('qVs'), boss = !!S.boss, out = (boss ? 2.2 : 1.15) - (seen ? 0.3 : 0);
     e.className = 'qvs' + (boss ? ' boss' : ''); e.style.setProperty('--out', out + 's');
-    e.innerHTML = `${boss ? '<i class="warn">WARNING</i>' : ''}<div class="half h"><img alt="" src="${spriteURL(st && CHAPTERS[st.c].hi ? 'hero2' : 'hero', 8)}"></div><div class="half f"><img alt="" src="${spriteURL(S.foe, 8)}"></div><b>VS</b><span class="nm">${S.name}</span>`;
+    e.innerHTML = `${boss ? '<i class="warn">WARNING</i>' : ''}<div class="half h"><img alt="" src="${spriteURL(st && CHAPTERS[st.c].hi >= 2 ? 'hero3' : st && CHAPTERS[st.c].hi ? 'hero2' : 'hero', 8)}"></div><div class="half f"><img alt="" src="${spriteURL(S.foe, 8)}"></div><b>VS</b><span class="nm">${S.name}</span>`;
     e.hidden = false; void e.offsetWidth;
     api.sfx(boss ? 'lose' : 'call', true);
     at(boss ? 1.35 : 0.25, () => { api.sfx('pon', true); shake(true); flash('gold'); api.buzz('tap'); });
@@ -735,6 +1210,7 @@ export function questInit(api) {
     if (ai.next) return st.flast && Math.random() < ai.next ? winner(st.flast) : rnd();
     if (ai.copy) return st.last && Math.random() < ai.copy ? st.last : rnd();
     if (ai.serve) return st.last && Math.random() < ai.serve ? HANDS.find(x => beats(st.last, x)) : rnd();
+    if (ai.stay) { if (!st.flast || Math.random() >= ai.stay) return rnd(); return st.fres < 0 ? winner(st.flast) : st.flast; }
     if (ai.counter) return st.last && Math.random() < ai.counter ? winner(st.last) : rnd();
     const w = ai.w, sum = w[0] + w[1] + w[2]; let r = Math.random() * sum;
     for (let i = 0; i < 3; i++) { r -= w[i]; if (r < 0) return HANDS[i]; } return HANDS[2];
@@ -751,7 +1227,7 @@ export function questInit(api) {
     at(0.8, () => resolve(h, f));
   }
   function resolve(h, f) {
-    st.last = h; st.flast = f;
+    st.last = h; st.flast = f; st.fres = h === f ? 0 : beats(h, f) ? -1 : 1;
     const jitter = v => Math.max(1, Math.round(v * (0.9 + Math.random() * 0.2)));
     if (h === f) { call('あいこ', 'small'); api.sfx('aiko', true); at(0.5, next); return; }
     if (beats(h, f)) {
@@ -837,7 +1313,7 @@ export function questInit(api) {
   function fit() {
     const r = $('qScene').getBoundingClientRect(); if (!r.width) return;
     if (st && CHAPTERS[st.c].hi) { // 第3章から：画素を細かく（端末の画素にぴったり合わせる）
-      const dpr = Math.min(3, globalThis.devicePixelRatio || 1), k = Math.max(1, Math.round(r.width * dpr / 240)); W = Math.round(r.width * dpr / k); H = Math.max(110, Math.round(r.height * dpr / k));
+      const dpr = Math.min(3, globalThis.devicePixelRatio || 1), k = Math.max(1, Math.round(r.width * dpr / (CHAPTERS[st.c].hi >= 2 ? 360 : 240))); W = Math.round(r.width * dpr / k); H = Math.max(110, Math.round(r.height * dpr / k));
     } else { const k = Math.max(2, Math.round(r.width / 130)); W = Math.round(r.width / k); H = Math.max(60, Math.round(r.height / k)); }
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   }
@@ -847,28 +1323,33 @@ export function questInit(api) {
     if (!st) return; st.t += dt;
     while (st && T.length && T[0].s <= st.t) T.shift().fn();
     if (!st) return;
-    const hi = !!CHAPTERS[st.c].hi, d = hi ? W / 125 : 1;
-    g.imageSmoothingEnabled = false; if (hi) drawBg2(g, st.S.bg, W, H, st.t); else drawBg(g, st.S.bg, W, H, st.t);
+    const hi = !!CHAPTERS[st.c].hi, h3 = CHAPTERS[st.c].hi >= 2, d = hi ? W / 125 : 1, cam = h3 ? (Math.sin(st.t * 0.21) + Math.sin(st.t * 0.083 + 1) * 0.5) * W * 0.009 : 0, ents = [];
+    g.imageSmoothingEnabled = false; if (h3) drawBg3(g, st.S.bg, W, H, st.t, cam); else if (hi) drawBg2(g, st.S.bg, W, H, st.t); else drawBg(g, st.S.bg, W, H, st.t);
     const fy = Math.round(H * 0.58), sc = hi ? Math.max(1, Math.floor(Math.min(W / 120, H / 80))) : Math.max(2, Math.floor(Math.min(W / 60, H / 40)));
     const ent = (k, spr, bx, by) => {
       const e = st.fx[k]; e.fl = Math.max(0, e.fl - dt); e.sh = Math.max(0, e.sh - dt); e.x = Math.max(0, e.x - dt * 3.2);
       if (e.dead) { e.a = Math.max(0, e.a - dt * 1.5); e.y += dt * 12; }
       const dir = k === 'h' ? 1 : -1, lunge = Math.sin(Math.min(1, e.x) * Math.PI) * 10 * d * dir;
       const bob = Math.round(Math.sin(st.t * 3 + (k === 'h' ? 0 : 1.5)) * 0.8 * d), shake = e.sh ? Math.round((Math.random() - .5) * 4 * d) : 0;
-      const x = Math.round(bx + lunge + shake), y = Math.round(by + bob + e.y * d), s = 16 * sc * (hi ? 2 : 1);
+      const x = Math.round(bx + lunge + shake), y = Math.round(by + bob + e.y * d), s = h3 ? s3 : 16 * sc * (hi ? 2 : 1);
       if (hi) { g.save(); g.translate(x + s / 2, by + s - sc * 1.5); g.scale(1, 0.18); const sg = g.createRadialGradient(0, 0, 0, 0, 0, s * 0.42); sg.addColorStop(0, 'rgba(0,0,0,.45)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(-s / 2, -s / 2, s, s); g.restore(); }
       else { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 3 * sc / 2, by + s - sc, s - 3 * sc, sc + 1); }
       g.globalAlpha = e.a; g.drawImage(sprite(spr), x, y, s, s);
-      if (e.fl > 0 && (e.fl * 20 | 0) % 2) g.drawImage(silhouette(spr), x, y, s, s);
+      if (h3) ents.push({spr, x, y, s, a: e.a, fl: e.fl > 0 && (e.fl * 20 | 0) % 2});
+      else if (e.fl > 0 && (e.fl * 20 | 0) % 2) g.drawImage(silhouette(spr), x, y, s, s);
       g.globalAlpha = 1;
     };
-    const s = 16 * sc * (hi ? 2 : 1), fx0 = Math.round(W * 0.72 - s / 2), fy0 = Math.round(fy - s * 0.72), hx0 = Math.round(W * 0.26 - s / 2), hy0 = Math.round(H - s - Math.max(6, 60 / (cv.clientWidth ? cv.clientWidth / W : 3)));
+    const s3 = 48 * Math.max(1, Math.floor(W / 280)), s = h3 ? s3 : 16 * sc * (hi ? 2 : 1), fx0 = Math.round(W * 0.72 - s / 2), fy0 = Math.round(fy - s * 0.72), hx0 = Math.round(W * 0.26 - s / 2), hy0 = Math.round(H - s - Math.max(6, 60 / (cv.clientWidth ? cv.clientWidth / W : 3)));
     st.pos.f = {x: fx0 + s / 2, y: fy0 + s / 2}; st.pos.h = {x: hx0 + s / 2, y: hy0 + s / 2};
     // ちり（ゆっくり舞う光の粒）
     g.fillStyle = 'rgba(255,230,160,.55)';
     for (const d of st.dust) { d.y -= d.v * dt; if (d.y < 0) { d.y = 1; d.x = Math.random(); } g.fillRect(Math.round(d.x * W + Math.sin(st.t + d.v * 90) * 3), Math.round(d.y * H), 1, 1); }
     ent('f', st.S.foe, fx0, fy0);
-    ent('h', hi ? 'hero2' : 'hero', hx0, hy0);
+    ent('h', h3 ? 'hero3' : hi ? 'hero2' : 'hero', hx0, hy0);
+    if (h3) { // 第4章から：手前の岩と、光の計算。ピカッと白いのは光のあとに重ねる
+      post3(g, st.S.bg, W, H, st.t, cam, ents);
+      for (const e of ents) if (e.fl) { g.globalAlpha = e.a; g.drawImage(silhouette(e.spr), e.x, e.y, e.s, e.s); g.globalAlpha = 1; }
+    }
     // ポンの瞬間の集中線
     if (st.lines > 0) {
       st.lines = Math.max(0, st.lines - dt); const cx = W / 2, cy = H * 0.45, R = Math.max(W, H);
