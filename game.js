@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.9.0
+// ジャン・マネー 試作 v0.10.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -23,8 +23,9 @@ let hadSave = false;
 // ジャーマネの最大は9999垓。それより上は増えない
 const MAX_J = 9999e20;
 let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
-const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane'});
-S.dz = Object.assign(dzDef(), S.dz || {});
+const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1'});
+S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own}; S.dz.orn = {...S.dz.orn};
+S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own};
 if (!(S.money <= MAX_J)) S.money = Number.isFinite(S.money) ? MAX_J : 0;
 function save() { S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 // 閉じる（裏へ回す）ときに時刻を残し、戻ってきたら必ず「留守の間」の受け取り画面を出す
@@ -100,7 +101,7 @@ const AUTO_LV = [
   {d: 12, every: 0.7, share: 0.8, n: 2, unlock: true, ura: true},
   {d: 18, every: 0.35, share: 0.9, n: 2, unlock: true, ura: true},
 ];
-const dzCount = () => S.dz ? Object.keys(S.dz.own).filter(k => ['stage', 'char', 'coin', 'orn'].some(t => DZ[t].some(it => it.k === k && it.p > 0))).length : 0;
+const dzCount = () => S.dz ? Object.keys(S.dz.own).filter(k => ['stage', 'char', 'coin', 'orn', 'glove', 'cos', 'size'].some(t => DZ[t].some(it => it.k === k && it.p > 0))).length : 0;
 const autoLv = () => { const d = dzCount(); let i = 0; AUTO_LV.forEach((a, j) => { if (d >= a.d) i = j; }); return i; };
 const autoLine = () => { const i = autoLv(), a = AUTO_LV[i]; return `Lv${i + 1}・${a.every}秒ごと` + (a.ura ? '・拡張も' : a.unlock ? '・解放も' : ''); };
 let autoT = 0, autoToastT = 0;
@@ -254,7 +255,7 @@ function makeObj(tier, who) {
   scene.add(o); return {tier, o, r, h, x: 0, z: 0, y: 0, ty: 0, state: 'rest', yaw: Math.random() * Math.PI * 2};
 }
 // 床の高さ表。黄色の枠の内側いっぱいに落とす
-let PILE_R = 2.62; const HX0 = -5.4, CELL = 0.05, NX = 216, hmap = new Float32Array(NX * NX);
+let PILE_R = 2.62; const HX0 = -27, CELL = 0.05, NX = 1080, hmap = new Float32Array(NX * NX);
 function cells(x, z, r, fn) {
   const i0 = Math.max(0, Math.floor((x - r - HX0) / CELL)), i1 = Math.min(NX - 1, Math.floor((x + r - HX0) / CELL));
   const k0 = Math.max(0, Math.floor((z - r - HX0) / CELL)), k1 = Math.min(NX - 1, Math.floor((z + r - HX0) / CELL));
@@ -359,11 +360,17 @@ function stepPile(dt) {
 }
 
 // ================= 広場の広さ・ルンバ（裏ショップ） =================
+// デザインの「広さ」：Lv1が最初の広さ、Lv10で最初の10倍（半径）。Lv2からは2本指で左右にカメラを動かせる
+const sizeLv = () => { const i = DZ.size.findIndex(x => x.k === S.dz.size); return i < 0 ? 0 : i; };
 function applyWide() {
-  PILE_R = 2.62 + 0.5 * ul('wide'); const k = (PILE_R + 0.48) / 3.1;
+  const L = sizeLv(); PILE_R = Math.min(26.2, 2.62 * DZ.size[L].f + 0.5 * ul('wide')); const k = (PILE_R + 0.48) / 3.1;
   dais.scale.set(k, 1, k); ring.geometry.dispose(); ring.geometry = ringOf(3.12 * k); applyDesign();
-  controls.maxDistance = 8.5 + 1.7 * ul('wide');
+  controls.maxDistance = 8.5 + (PILE_R - 2.62) * 2.6; camera.far = Math.max(100, controls.maxDistance + PILE_R * 3); camera.updateProjectionMatrix();
+  controls.enablePan = L >= 1; controls.screenSpacePanning = false; controls.panSpeed = 1.2;
+  if (!controls.enablePan) controls.target.set(0, 0.74, 0.3);
 }
+// 2本指で動かしても、舞台の外には出ない
+function clampTarget() { if (!controls.enablePan) return; const t = controls.target, R = PILE_R * 0.9, d = Math.hypot(t.x, t.z); if (d > R) { t.x *= R / d; t.z *= R / d; } t.y = 0.74; }
 const surf = (x, z, r) => { let t = 0; cells(x, z, r, j => { t = Math.max(t, hmap[j]); }); return t; };
 const roomba = {o: null, bag: 0, x: 0.9, z: 1.2, y: 0, a: 0, tx: 0, tz: 0, t: 0};
 function stepRoomba(dt) {
@@ -434,9 +441,12 @@ function tone(f, t0, dur, type = 'square', vol = 0.06, slide = 0) {
 }
 // クエストを開いている間は、じゃんけん側の音は鳴らさない（クエストの音だけ）
 let Q = null;
+// 短い間に何度も鳴る音は間引く（連続で買ったとき音が割れないように）
+const SFX_GAP = {buy: 90, coin: 60, merge: 120, thud: 80, whoosh: 120, pop: 80}, sfxT = {};
 function sfx(k, fromQuest) {
   if (!S.sound || !ac || ac.state !== 'running') return;
   if (!fromQuest && Q && Q.isOpen()) return;
+  const now = performance.now(); if (SFX_GAP[k] && now - (sfxT[k] || 0) < SFX_GAP[k]) return; sfxT[k] = now;
   if (k === 'call') tone(520, 0, 0.07, 'square', 0.035);
   else if (k === 'pon') { tone(780, 0, 0.1, 'square', 0.05); tone(1170, 0.04, 0.08, 'square', 0.03); }
   else if (k === 'aiko') tone(440, 0, 0.12, 'triangle', 0.06, 1.3);
@@ -447,6 +457,13 @@ function sfx(k, fromQuest) {
   else if (k === 'buy') { tone(1046, 0, 0.08, 'square', 0.04); tone(1568, 0.07, 0.14, 'square', 0.04); }
   else if (k === 'tap') tone(660, 0, 0.05, 'triangle', 0.05);
   else if (k === 'suck') tone(300, 0, 0.12, 'sine', 0.025, 2.2);
+  else if (k === 'meow') { tone(700, 0, 0.12, 'triangle', 0.05, 1.5); tone(1050, 0.1, 0.22, 'triangle', 0.045, 0.6); }
+  else if (k === 'thud') tone(90, 0, 0.22, 'sine', 0.12, 0.5);
+  else if (k === 'roar') { tone(110, 0, 0.9, 'sawtooth', 0.06, 0.6); tone(165, 0.05, 0.8, 'square', 0.03, 0.55); }
+  else if (k === 'whoosh') tone(1400, 0, 0.35, 'sine', 0.03, 0.2);
+  else if (k === 'zap') { tone(1800, 0, 0.08, 'sawtooth', 0.05, 0.3); tone(120, 0.05, 0.4, 'square', 0.06, 0.5); }
+  else if (k === 'pop') tone(500 + Math.random() * 500, 0, 0.12, 'triangle', 0.05, 2);
+  else if (k === 'jp') [523, 659, 784, 1046, 1319, 1568, 2093].forEach((f, i) => tone(f, i * 0.06, 0.2, 'square', 0.045));
 }
 
 // ================= 画面 =================
@@ -543,7 +560,7 @@ const aikoMul = () => Math.round((1 + aiko * uv('aikoUp')) * 10) / 10;
 function round() {
   const both = [chars.jan, chars.mane], k = uv('speed'), skip = S.up.call;
   for (const c of both) c.mixer.timeScale = 1 / k;
-  let t = 0; steps = []; roundT = 0; aiko = 0; plusNew = true; hud(); cards();
+  let t = 0; steps = []; roundT = 0; aiko = 0; plusNew = true; hud(); cards(); both.forEach(c => face(c, null));
   const at = (s, fn) => { steps.push({s, fn}); steps.sort((a, b) => a.s - b.s); };
   if (skip === 0) {
     at(0, () => { say('最初は'); sfx('call'); both.forEach(c => { setHand(c, 'rock'); play(c, 'saisho', 0.15); }); });
@@ -579,18 +596,19 @@ function round() {
       throwAt(s + 0.55 * k, 'しょ'); return;
     }
     const win = beats(hj, hm) ? 'jan' : 'mane', lose = win === 'jan' ? 'mane' : 'jan'; lastWinner = win;
-    play(chars[win], 'win', 0.1); play(chars[lose], 'lose', 0.1); cards(hj, hm, win);
+    play(chars[win], 'win', 0.1); play(chars[lose], 'lose', 0.1); face(chars[win], 'happy'); face(chars[lose], 'sad'); cards(hj, hm, win);
+    let jpHit = false;
     const am = aikoMul(), mine = myPick === 'jan' ? hj : hm;
     if (!myPick) { say(''); burst(spots[win].x, 6, uv('prize')); }
     else if (myPick === win) {
       S.streak++; S.best = Math.max(S.best, S.streak);
-      const crit = Math.random() < uv('crit'), tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
-      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') : 1));
+      const crit = Math.random() < uv('crit'); jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
+      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') : 1) * (jpHit ? 30 : 1));
       S.money += prize;
       S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth')) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
       const sub = [hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
-      say(''); stamp('win', crit ? '大当たり！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
+      say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
     } else {
       burst(spots[win].x, 6, fight);
       const had = S.streak; S.streak = 0; S.mult = Math.max(1, Math.round((1 + (S.mult - 1) * uv('keep')) * 10) / 10);
@@ -598,7 +616,7 @@ function round() {
       say(''); stamp('lose', 'はずれ', had >= 2 ? `${had}連勝でストップ` : ''); gainPop(fight + ins); sfx('lose');
     }
     if (myPick) S.rounds++; aiko = 0; hud(true); save(); tutorialAfterRound(myPick);
-    at(s + 1.4 * k * uv('tempo'), () => { say(''); round(); });
+    at(s + 1.4 * k * uv('tempo') + (jpHit ? JP_DUR : 0), () => { say(''); round(); });
   };
   throwAt(t, skip === 5 ? 'ショ' : 'ポン', true);
 }
@@ -648,7 +666,7 @@ function renderUra() {
     return `<div class="row ura tix" data-tix="${t.k}"><div><h3>${t.name}<span>×${n}</span></h3><p>${t.hint}</p></div><div class="two">` +
       `<button class="buy use" data-use="${t.k}" ${!n || busy ? 'disabled' : ''} aria-label="${t.name}を使う">使う</button>` +
       `<button class="buy" data-tk="${t.k}" data-p="${p}" ${h < p ? 'disabled' : ''} aria-label="${t.name}を${fmt(p)}Jで買う">${fmt(p)}J</button></div></div>`;
-  }).join('');
+  }).join('') + '<div class="sub">出す手</div>' + hsRows(h);
 }
 function useTix(k) {
   if (!(S.tix[k] > 0)) return; S.tix[k]--;
@@ -661,6 +679,10 @@ $('tabUra').addEventListener('click', () => { if (shopTab === 'ura' || !uraOpen(
 $('shopList').addEventListener('click', e => {
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.use) { useTix(b.dataset.use); return; }
+  if (b.dataset.hu) { S.hs.use = b.dataset.hu; sfx('tap'); save(); renderShop(); return; }
+  if (b.dataset.hk) { const it = HSTY.find(x => x.k === b.dataset.hk); if (!it || S.hs.own[it.k] || have() < it.p) return;
+    S.money -= it.p; S.hs.own[it.k] = 1; S.hs.use = it.k; spend(it.p); sfx('buy'); buzz('win'); save(); renderShop(); hud();
+    $('shopList').querySelector(`.row[data-hs="${it.k}"]`)?.classList.add('flash'); return; }
   if (b.dataset.auto) { S.autoOff = !S.autoOff; autoT = 0; sfx('tap'); save(); renderShop(); toast(S.autoOff ? '自動購入を止めました' : '自動購入を動かしました'); return; }
   if (b.dataset.tk) { const k = b.dataset.tk, p = TIX.find(t => t.k === k).price(S.tixB[k] || 0); if (have() < p) return;
     S.money -= p; S.tix[k] = (S.tix[k] || 0) + 1; S.tixB[k] = (S.tixB[k] || 0) + 1; spend(p); sfx('buy'); save(); renderShop(); hud();
@@ -704,17 +726,24 @@ function stepAuto(dt) {
   if (big || autoToastT <= 0) { toast('自動：' + (big || got).name); autoToastT = 2.5; }
 }
 // 買い物で払った分は、舞台の上の物を取り除いて合わせる（舞台の物＝所持金）
+// 短い間に何度も買ったとき（自動購入・連打）は、消える演出と降ってくる演出を省いてすぐ入れ替える
+const buyTs = [];
 function spend() {
+  const now = performance.now(); buyTs.push(now); while (buyTs.length && now - buyTs[0] > 1200) buyTs.shift();
   // 合体中なら先に済ませ、舞台の物ぜんぶ（飛んでいる物も）で残高に合わせる
   if (merging) finishMerge(); roomba.bag = 0;
   if (gather) finishGather(true);
+  const rush = buyTs.length > 3 || pile.filter(p => p.state === 'gone' || p.state === 'drop').length > 30;
   const want = split(pileMoney()), rest = pile.filter(p => p.state !== 'gone');
   for (let t = TIERS.length - 1; t >= 0; t--) {
     const mine = rest.filter(p => p.tier === t), extra = mine.length - want[t];
-    if (extra > 0) mine.sort((a, b) => (b.state !== 'rest') - (a.state !== 'rest') || b.ty - a.ty).slice(0, extra).forEach(p => { if (p.state === 'wait') { scene.remove(p.o); p.dead = true; } p.state = 'gone'; p.g = 0; });
-    for (let j = 0; j < -extra; j++) { const n = makeObj(t, lastWinner), sp = spot(n.r, t); n.x = sp.x; n.z = sp.z; n.ty = 0; n.state = 'drop'; n.pop = 0; n.cx = n.x; n.cz = n.z; pile.push(n); }
+    if (extra > 0) mine.sort((a, b) => (b.state !== 'rest') - (a.state !== 'rest') || b.ty - a.ty).slice(0, extra).forEach(p => { if (p.state === 'wait' || rush) { scene.remove(p.o); p.dead = true; } p.state = 'gone'; p.g = rush ? 1 : 0; });
+    for (let j = 0; j < -extra; j++) { const n = makeObj(t, lastWinner), sp = spot(n.r, t); n.x = sp.x; n.z = sp.z; n.ty = 0; n.state = 'drop'; n.pop = 0; n.cx = n.x; n.cz = n.z; n.rush = rush; pile.push(n); }
   }
-  restack(); pile.filter(p => p.state === 'drop' && p.pop === 0).forEach(p => { p.y = p.ty + 0.3; p.o.position.set(p.x, p.y, p.z); });
+  // 一度にたくさん入れ替わるときも、演出を省く（同時に動く物は40個まで）
+  if (!rush && pile.filter(p => p.state === 'gone' || p.state === 'drop').length > 40) { for (const p of pile) { if (p.state === 'gone' && !p.dead) { scene.remove(p.o); p.dead = true; p.g = 1; } if (p.state === 'drop' && p.pop === 0) p.rush = true; } }
+  for (let i = pile.length - 1; i >= 0; i--) if (pile[i].dead) pile.splice(i, 1);
+  restack(); pile.filter(p => p.state === 'drop' && p.pop === 0).forEach(p => { if (p.rush) { p.rush = false; p.state = 'rest'; p.y = p.ty; p.o.position.set(p.x, p.y, p.z); return; } p.y = p.ty + 0.3; p.o.position.set(p.x, p.y, p.z); });
   topTier();
 }
 function rebuildQuiet() { rebuild(); topTier(); }
@@ -779,6 +808,8 @@ if (DEV_BUILD) {
   $('devMoney10').addEventListener('click', () => devGive(S.money * 9 || 1e4));
   $('devMax').addEventListener('click', () => { devAll(); UP.forEach(u => { S.up[u.k] = u.max; }); URA.forEach(u => { S.ura[u.k] = u.max; }); S.tix.win += 3; S.tix.dbl += 3; applyWide(); rebuildQuiet(); questTab(); save(); renderShop(); hud(); toast('全部最大にしました'); });
   $('devAway').addEventListener('click', () => { sheet(null); S.last = Date.now() - 2 * 3600 * 1000; welcomeBack(); });
+  $('devEv').addEventListener('click', () => { sheet(null); startEv(EVS[evNext++ % EVS.length].k); });
+  $('devJp').addEventListener('click', () => { sheet(null); startJp(jpNext++ % JPS.length); });
   $('devOff').addEventListener('click', () => { devOn = false; try { localStorage.removeItem(DEV_KEY); } catch (e) {} devShow(); renderShop(); hud(); toast('開発モードを切りました'); });
   devShow();
 }
@@ -789,7 +820,7 @@ $('handsBtn').addEventListener('click', () => { S.handsUI = !S.handsUI; save(); 
 $('tutBtn').addEventListener('click', () => { S.tut = 0; save(); sheet(null); startTutorial(); });
 $('wipeBtn').addEventListener('click', () => {
   if (!wipeArm) { wipeArm = true; $('wipeBtn').classList.add('arm'); $('wipeState').textContent = 'もう一度押すと消えます'; return; }
-  const sound = S.sound, vib = S.vib; S = structuredClone(DEF); S.sound = sound; S.vib = vib; S.last = Date.now(); S.dz = dzDef(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
+  const sound = S.sound, vib = S.vib; S = structuredClone(DEF); S.sound = sound; S.vib = vib; S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; endEv(); endJp(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
   winT = 0; applyWide(); rebuildQuiet(); setTend('rock', true); questTab(); setHandsUI(); S.pick = null; choose('jan'); S.tut = 0; save(); sheet(null); hud(); startTutorial();
 });
 
@@ -986,6 +1017,8 @@ const DZ = {
     {k: 'casino', name: 'カジノ', p: 3e7, sw: 'linear-gradient(#1d7a44,#4a0010)'},
     {k: 'moon', name: '月面', p: 3e8, sw: 'linear-gradient(#9a9aa4,#000)'},
     {k: 'goldroom', name: '黄金の間', p: 3e10, sw: 'linear-gradient(#ffe27a,#6a4300)'},
+    {k: 'shrine', name: '夕暮れの神社', p: 3e11, sw: 'linear-gradient(#ff8a5a,#2a1a3a)'},
+    {k: 'beach', name: '南の島', p: 3e12, sw: 'linear-gradient(#3ab0ff,#f0d8a0)'},
   ],
   coin: [
     {k: 'copper', name: '銅のコイン', p: 0, c: 0xd07a3c, e: 0x3a1600},
@@ -995,6 +1028,8 @@ const DZ = {
     {k: 'jade', name: '翡翠のコイン', p: 5e6, c: 0x3ad08a, e: 0x063a20},
     {k: 'black', name: '黒いコイン', p: 4e7, c: 0x2a2a34, e: 0x000000},
     {k: 'rainbow', name: '虹のコイン', p: 5e9, c: 0xff3a3a, e: 0x301010},
+    {k: 'pearl', name: '真珠のコイン', p: 4e10, c: 0xf4eef0, e: 0x302830},
+    {k: 'star', name: '星くずのコイン', p: 3e11, c: 0xfff6a0, e: 0x8a7a20},
   ],
   // キャラ：左（ジャンの側）と右（マネの側）。使うとその側に立つ
   char: [
@@ -1018,9 +1053,32 @@ const DZ = {
     {k: 'vend', name: '自販機', p: 8e6, slot: 3, sw: '#2f6fe0'},
     {k: 'trophy', name: 'トロフィー', p: 6e7, slot: 4, sw: '#ffc83a'},
     {k: 'mirror', name: 'ミラーボール', p: 5e8, slot: -1, sw: 'radial-gradient(#fff,#8a8aa0)'},
+    {k: 'maneki', name: '招き猫', p: 4e9, slot: 5, sw: '#fff6ea'},
+    {k: 'kingyo', name: '金魚鉢', p: 3e10, slot: 6, sw: 'radial-gradient(#ff7a2a,#9fe0ff)'},
   ],
+  glove: [
+    {k: 'gNone', name: '素手', p: 0, sw: '#f6d2a6'},
+    {k: 'gWhite', name: '白い手袋', p: 2e5, sw: '#f4f4f0'},
+    {k: 'gKnit', name: '軍手', p: 1e6, sw: '#d8cfb4'},
+    {k: 'gLeather', name: '革の手袋', p: 8e6, sw: '#5a3418'},
+    {k: 'gBox', name: 'ボクシンググローブ', p: 6e7, sw: '#d8262e'},
+    {k: 'gNeon', name: '光る手袋', p: 5e8, sw: '#3af0ff'},
+    {k: 'gGold', name: '金の手袋', p: 4e10, sw: '#ffc83a'},
+  ],
+  cos: [
+    {k: 'cNone', name: 'いつもの服', p: 0, sw: '#7a5aa0'},
+    {k: 'cJersey', name: 'ジャージ', p: 3e5, sw: 'linear-gradient(90deg,#2f6fe0 70%,#fff 70%)'},
+    {k: 'cSuit', name: 'スーツ', p: 2e6, sw: 'linear-gradient(90deg,#1c1c28 40%,#fff 40%,#fff 50%,#d8262e 50%,#d8262e 60%,#1c1c28 60%)'},
+    {k: 'cKimono', name: '着物', p: 1.5e7, sw: 'linear-gradient(#2a3a7a 55%,#e8b830 55%)'},
+    {k: 'cArmor', name: 'よろい', p: 1.2e8, sw: 'repeating-linear-gradient(#6a1414 0 4px,#e8b830 4px 6px)'},
+    {k: 'cHero', name: 'ヒーロー', p: 1e9, sw: 'linear-gradient(90deg,#2a4ad8 60%,#d8262e 60%)'},
+    {k: 'cSpace', name: '宇宙服', p: 8e9, sw: '#eef2f8'},
+    {k: 'cGold', name: '金のタキシード', p: 2e12, sw: '#ffc83a'},
+  ],
+  // 広さ：Lv1が最初の広さ、Lv10で最初の10倍。持っている中から選べる。Lv2から2本指でカメラを動かせる
+  size: [1, 1.5, 2, 2.7, 3.5, 4.5, 5.6, 7, 8.5, 10].map((f, i) => ({k: 'sz' + (i + 1), name: `広さLv${i + 1}`, f, p: i ? Math.floor(1e5 * 10 ** i) : 0, sw: `radial-gradient(circle,#ffd23f ${Math.round(18 + i * 8)}%,#3b1d70 ${Math.round(20 + i * 8)}%)`})),
 };
-const DZ_TABS = [['stage', '場所'], ['char', 'キャラ'], ['coin', 'コイン'], ['orn', '置物']];
+const DZ_TABS = [['stage', '場所'], ['char', 'キャラ'], ['coin', 'コイン'], ['orn', '置物'], ['glove', '手袋'], ['cos', '衣装'], ['size', '広さ']];
 const designOpen = () => devOn || S.dz.open;
 let dzTab = null, maxHit = S.money >= MAX_J, maxShown = maxHit;
 function designTab() { const b = $('designBtn'), o = designOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'デザイン' : 'デザイン（まだ開いていません）'); }
@@ -1030,7 +1088,7 @@ function checkDesignOpen() { if (S.dz.open || S.money < 1e5) return; S.dz.open =
 function hitMax() { maxHit = true; maxShown = false; setTimeout(() => { stamp('win', '9999垓！', 'MAX'); rainFx(1e13); burst(0, 18, 1e12); sfx('win'); buzz('big'); setTimeout(() => sfx('coin'), 250); }, 400); }
 
 // 置物を置く場所（舞台のふち）。a は奥を0とした角度
-const ORN_A = [-1.4, 1.4, -1.92, 1.92, -2.4];
+const ORN_A = [-1.4, 1.4, -1.92, 1.92, -2.4, 2.4, 2.85];
 const ornPos = slot => { const R = PILE_R - 0.42, a = ORN_A[slot]; return {x: Math.sin(a) * R, z: -Math.cos(a) * R}; };
 const nearOrn = (x, z, r) => { if (!S.dz) return false; for (const o of DZ.orn) if (o.slot >= 0 && S.dz.orn[o.k]) { const q = ornPos(o.slot); if (Math.hypot(x - q.x, z - q.z) < 0.42 + r) return true; } return false; };
 
@@ -1046,6 +1104,8 @@ const STAGE_LOOK = {
   casino: {bg: 'radial-gradient(120% 70% at 50% 40%,#7a0a1a 0%,#3a0010 55%,#120006 100%)', dais: 0x146b3a, ring: 0xffd23f, sky: 0xffe2b0, gnd: 0x3a0a10, rim: 0xff3a5a},
   moon: {bg: 'radial-gradient(1px 1px at 20% 15%,#fff,transparent),radial-gradient(1px 1px at 70% 8%,#fff,transparent),radial-gradient(1.5px 1.5px at 85% 30%,#fff,transparent),radial-gradient(1px 1px at 40% 25%,#cde,transparent),radial-gradient(1px 1px at 10% 40%,#fff,transparent),radial-gradient(1.5px 1.5px at 55% 12%,#fff,transparent),radial-gradient(1px 1px at 92% 55%,#fff,transparent),linear-gradient(180deg,#000 0%,#0a0a1e 100%)', dais: 0x8d8d95, ring: 0x9fe0ff, sky: 0xffffff, gnd: 0x202030, rim: 0x9fb8ff},
   goldroom: {bg: 'radial-gradient(120% 70% at 50% 40%,#b07a10 0%,#5a3a00 50%,#1e1200 100%)', dais: 0xd8a420, ring: 0xffffff, sky: 0xfff0c0, gnd: 0x6a4300, rim: 0xffe27a},
+  shrine: {bg: 'linear-gradient(180deg,#1a2a5a 0%,#8a3a5a 45%,#ff8a5a 70%,#2a1a1a 100%)', dais: 0x8a5a32, ring: 0xe8343a, sky: 0xffe0c0, gnd: 0x3a2a20, rim: 0xff8a5a},
+  beach: {bg: 'linear-gradient(180deg,#2a90f0 0%,#9fe0ff 52%,#3ac0d8 53%,#1a6ab0 100%)', dais: 0xf0d8a0, ring: 0x3ad0c0, sky: 0xffffff, gnd: 0x2a6ab0, rim: 0xffe0a0},
 };
 function buildScenery(k, R) {
   const g = new THREE.Group(), back = -R - 0.9;
@@ -1102,6 +1162,25 @@ function buildScenery(k, R) {
     for (const x of [-1, 1]) for (const z of [0, 1]) { const px = x * (R + 0.4 + z * 0.3), pz = back + 0.2 + z * 1.6; const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.2, 12), gm); c.position.set(px, 1.4, pz); g.add(c); box(0.6, 0.18, 0.6, gm, px, 3.05, pz); box(0.6, 0.18, 0.6, gm, px, -0.1, pz); }
     const cur = new THREE.Mesh(new THREE.PlaneGeometry(R * 3, 3.6), dzMat(0x8a0a1a, 0x200006)); cur.position.set(0, 1.4, back - 0.4); g.add(cur);
     box(R * 3, 0.2, 0.1, gm, 0, 3.2, back - 0.35);
+  } else if (k === 'shrine') {
+    const red = dzMat(0xe8343a, 0x300404), dk = dzMat(0x2a1a14), st = dzMat(0x9a9aa0);
+    const tz = back - 0.6;
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.2, 12), red); p.position.set(s * 1.7, 1.6, tz); g.add(p); }
+    box(4.6, 0.22, 0.32, dk, 0, 3.3, tz); box(4.0, 0.18, 0.26, red, 0, 3.1, tz); box(3.6, 0.16, 0.2, red, 0, 2.55, tz); box(0.2, 0.55, 0.16, dk, 0, 2.82, tz);
+    for (const s of [-1, 1]) { const x = s * (R * 0.85), z = back + 0.5; box(0.3, 0.12, 0.3, st, x, 0.06, z); box(0.12, 0.5, 0.12, st, x, 0.37, z); box(0.36, 0.26, 0.36, st, x, 0.75, z); box(0.18, 0.12, 0.02, glowM(0xffd28a), x, 0.75, z + 0.19); box(0.46, 0.08, 0.46, st, x, 0.92, z); }
+    const pink = dzMat(0xffa0c8, 0x401020);
+    for (const s of [-1, 1]) { const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 1.6, 6), dk); tr.position.set(s * (R + 1.2), 0.8, back - 0.2); g.add(tr);
+      for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), pink); b.position.set(s * (R + 1.2) + (i % 2 - 0.5) * 0.6, 1.8 + (i > 1 ? 0.35 : 0), back - 0.2 + (i % 2) * 0.3); g.add(b); } }
+  } else if (k === 'beach') {
+    const trunk = dzMat(0x8a5a32), leaf = dzMat(0x2aa04a, 0x062010);
+    for (const [x, z, h] of [[-(R + 0.6), back + 0.4, 2.6], [R + 0.8, back + 0.1, 3.2], [-(R + 1.6), back - 1.2, 3.6]]) {
+      for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, h / 6, 7), trunk); s.position.set(x + Math.sin(i * 0.4) * 0.15 * i * 0.3, h / 12 + i * h / 6, z); g.add(s); }
+      for (let i = 0; i < 6; i++) { const lf = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.3, 4), leaf); const a = i / 6 * Math.PI * 2; lf.position.set(x + Math.cos(a) * 0.5, h + 0.05, z + Math.sin(a) * 0.5); lf.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2); lf.scale.z = 0.3; g.add(lf); }
+    }
+    const sunM = new THREE.Mesh(new THREE.SphereGeometry(0.9, 20, 14), glowM(0xfff2a0)); sunM.position.set(3.2, 4.4, back - 6); g.add(sunM);
+    const pole = box(0.04, 1.5, 0.04, dzMat(0xffffff), R * 0.75, 0.75, back + 0.6);
+    const um = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.35, 8), dzMat(0xff5a5a)); um.position.set(R * 0.75, 1.55, back + 0.6); g.add(um);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), dzMat(0x3a8cff)); ball.position.set(-R * 0.7, 0.16, back + 0.9); g.add(ball);
   }
   return g;
 }
@@ -1110,6 +1189,17 @@ function makeOrn(k) {
   if (k === 'plant') { m(new THREE.CylinderGeometry(0.16, 0.12, 0.28, 12), dzMat(0xb0582a), 0, 0.14, 0); [[0, 0.5, 0, 0.2], [-0.1, 0.42, 0.06, 0.15], [0.11, 0.44, -0.04, 0.16], [0.02, 0.66, 0.02, 0.13]].forEach(([x, y, z, r]) => m(new THREE.SphereGeometry(r, 12, 8), dzMat(0x2a9a4a, 0x062010), x, y, z)); }
   else if (k === 'lantern') { m(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 6), dzMat(0x3a2410), 0, 0.6, -0.12); const l = m(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshLambertMaterial({color: 0xe8343a, emissive: 0x7a1008}), 0, 0.86, 0); l.scale.y = 1.3; m(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 12), dzMat(0x111111), 0, 1.13, 0); m(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 12), dzMat(0x111111), 0, 0.59, 0); }
   else if (k === 'daruma') { const b = m(new THREE.SphereGeometry(0.24, 18, 14), dzMat(0xd02a2e), 0, 0.24, 0); b.scale.y = 1.15; const f = m(new THREE.SphereGeometry(0.15, 14, 10), dzMat(0xfff2e0), 0, 0.3, 0.13); f.scale.z = 0.5; m(new THREE.SphereGeometry(0.03, 8, 6), dzMat(0x111111), -0.05, 0.33, 0.2); m(new THREE.BoxGeometry(0.12, 0.02, 0.02), dzMat(0xd8a020), 0, 0.12, 0.22); }
+  else if (k === 'maneki') { const w = dzMat(0xfff6ea), r = dzMat(0xd8262e), gd = dzMat(0xffc83a, 0x5a3a00), bk = dzMat(0x1a1a1a);
+    const b = m(new THREE.SphereGeometry(0.2, 14, 10), w, 0, 0.2, 0); b.scale.set(1, 1.1, 0.9); m(new THREE.SphereGeometry(0.16, 14, 10), w, 0, 0.5, 0.02);
+    for (const s of [-1, 1]) { const e = m(new THREE.ConeGeometry(0.05, 0.1, 4), w, s * 0.1, 0.65, 0.02); e.rotation.z = -s * 0.3; m(new THREE.BoxGeometry(0.04, 0.012, 0.01), bk, s * 0.06, 0.52, 0.17); }
+    const col = m(new THREE.TorusGeometry(0.13, 0.025, 6, 16), r, 0, 0.37, 0.02); col.rotation.x = Math.PI / 2; m(new THREE.SphereGeometry(0.03, 8, 6), gd, 0, 0.34, 0.15);
+    const arm = new THREE.Group(); arm.position.set(0.16, 0.42, 0.04); o.add(arm); const a = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.2, 8), w); a.position.y = 0.09; arm.add(a); o.userData.wave = arm;
+    const coin = m(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 16), gd, -0.06, 0.22, 0.17); coin.rotation.x = Math.PI / 2; }
+  else if (k === 'kingyo') { m(new THREE.CylinderGeometry(0.16, 0.13, 0.12, 14), dzMat(0x6a4a2a), 0, 0.06, 0);
+    m(new THREE.SphereGeometry(0.24, 18, 14), new THREE.MeshLambertMaterial({color: 0xcff4ff, transparent: true, opacity: 0.35, depthWrite: false}), 0, 0.34, 0);
+    m(new THREE.SphereGeometry(0.2, 16, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), new THREE.MeshLambertMaterial({color: 0x3a9adf, transparent: true, opacity: 0.45, depthWrite: false}), 0, 0.33, 0);
+    const fish = []; for (let i = 0; i < 2; i++) { const f = new THREE.Group(); const bd = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), dzMat(0xff6a1a, 0x401000)); bd.scale.set(1.5, 1, 0.8); f.add(bd);
+      const tl = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.06, 4), dzMat(0xff9a4a)); tl.rotation.z = Math.PI / 2; tl.position.x = -0.07; f.add(tl); o.add(f); fish.push(f); } o.userData.fish = fish; }
   else if (k === 'vend') { m(new THREE.BoxGeometry(0.5, 0.95, 0.38), dzMat(0x2f6fe0), 0, 0.475, 0); m(new THREE.BoxGeometry(0.42, 0.42, 0.02), glowM(0xe8f6ff), 0, 0.7, 0.2); for (let i = 0; i < 6; i++) m(new THREE.CylinderGeometry(0.025, 0.025, 0.09, 8), dzMat([0xe8343a, 0xffd23f, 0x3ad08a][i % 3]), -0.14 + (i % 3) * 0.14, 0.78 - Math.floor(i / 3) * 0.17, 0.215); m(new THREE.BoxGeometry(0.3, 0.08, 0.02), dzMat(0x111111), 0, 0.2, 0.2); }
   else if (k === 'trophy') { const gm = dzMat(0xffc83a, 0x6a4300); m(new THREE.BoxGeometry(0.3, 0.12, 0.3), dzMat(0x3a2410), 0, 0.06, 0); m(new THREE.CylinderGeometry(0.03, 0.06, 0.22, 10), gm, 0, 0.23, 0); m(new THREE.CylinderGeometry(0.18, 0.07, 0.26, 18), gm, 0, 0.47, 0); for (const s of [-1, 1]) { const h = m(new THREE.TorusGeometry(0.07, 0.018, 6, 12), gm, s * 0.19, 0.5, 0); h.rotation.y = Math.PI / 2; } }
   else if (k === 'mirror') { m(new THREE.CylinderGeometry(0.008, 0.008, 1.2, 4), dzMat(0x888888), 0, 0.6, 0); const b = m(new THREE.IcosahedronGeometry(0.32, 2), new THREE.MeshLambertMaterial({color: 0xe8eef8, emissive: 0x3a3a50, flatShading: true}), 0, 0, 0); o.userData.ball = b; }
@@ -1180,25 +1270,38 @@ function applyChar(key, k) {
 const ROBO_M = new THREE.MeshLambertMaterial({color: 0xb8c4d4, emissive: 0x141c28}), ROBO_ORIG = new WeakMap();
 function handNodes(c) { const j = c.key === 'jan'; return {arm: c.root.getObjectByName(j ? 'arm_r' : 'arm_l'), hand: c.root.getObjectByName(j ? 'hand_r' : 'hand_l'), other: c.root.getObjectByName(j ? 'arm_l' : 'arm_r')}; }
 function applyHands(c) {
-  const key = `${ul('twin')}${ul('robo')}`; if (c.handKey === key) return; c.handKey = key;
+  const st = S.hs.use || 'base', gl = S.dz.glove || 'gNone';
+  const key = `${ul('twin')}${ul('robo')}${st}${gl}`; if (c.handKey === key) return; c.handKey = key;
   const n = handNodes(c); if (!n.arm || !n.hand) return;
+  const oh = n.other ? n.other.getObjectByName(c.key === 'jan' ? 'hand_l' : 'hand_r') : null;
   if (c.twin) { c.twin.arm.parent?.remove(c.twin.arm); c.twin = null; }
   if (n.other) n.other.visible = true;
   if (c.wrist) { c.wrist.parent?.remove(c.wrist); c.wrist = null; }
-  n.hand.traverse(o => { if (o.isMesh && ROBO_ORIG.has(o)) { o.material = ROBO_ORIG.get(o); ROBO_ORIG.delete(o); } });
-  if (ul('robo')) {
-    n.hand.traverse(o => { if (o.isMesh) { ROBO_ORIG.set(o, o.material); o.material = ROBO_M; } });
-    const w = new THREE.Group(), ring = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 14), new THREE.MeshLambertMaterial({color: 0x5a6678})); ring.position.y = -0.04; w.add(ring);
+  if (c.handAdd) c.handAdd.forEach(o => o.parent?.remove(o)); c.handAdd = [];
+  // いったん元の色と大きさに戻す
+  for (const h of [n.hand, oh]) if (h) { h.traverse(o => { if (o.isMesh && ROBO_ORIG.has(o)) { o.material = ROBO_ORIG.get(o); ROBO_ORIG.delete(o); } }); if (h.userData.s0) h.scale.copy(h.userData.s0); else h.userData.s0 = h.scale.clone(); }
+  const setM = (h, m) => h.traverse(o => { if (o.isMesh) { if (!ROBO_ORIG.has(o)) ROBO_ORIG.set(o, o.material); o.material = m; } });
+  // 色：手の種類（裏ショップ）＞ロボの手＞手袋（デザイン）。反対の手は手袋だけ
+  const gm = gl !== 'gNone' ? GLOVE_M[gl] : null, sm = st !== 'base' && HS_M[st] ? HS_M[st] : ul('robo') ? ROBO_M : gm;
+  if (sm) setM(n.hand, sm); if (gm && oh) setM(oh, gm);
+  const big = (gl === 'gBox' ? 1.25 : 1) * (st === 'big' ? 1.5 : 1);
+  if (big !== 1) n.hand.scale.multiplyScalar(big); if (gl === 'gBox' && oh) oh.scale.multiplyScalar(1.25);
+  const deco = (h, o) => { h.add(o); c.handAdd.push(o); return o; };
+  if (gm) for (const h of [n.hand, oh]) if (h) { const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.06, 14), gl === 'gGold' ? GLOVE_M.gGold : gl === 'gNeon' ? GLOVE_M.gNeon : lm(0xffffff, 0x303030)); cuff.position.y = 0.0; deco(h, cuff); }
+  if (ul('robo') && st === 'base') {
+    const w = new THREE.Group(), r2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 14), new THREE.MeshLambertMaterial({color: 0x5a6678})); r2.position.y = -0.04; w.add(r2);
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({color: 0x4ae8ff})); led.name = 'robo_led'; led.position.set(0, -0.04, 0.1); w.add(led);
     n.hand.add(w); c.wrist = w;
   }
+  if (st === 'fire') { const fm = new THREE.MeshBasicMaterial({color: 0xffa020, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false});
+    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2, f = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 6), fm); f.name = 'hand_fire'; f.position.set(Math.cos(a) * 0.07, -0.12, Math.sin(a) * 0.07); deco(n.hand, f); } }
   if (ul('twin')) {
     const arm = n.arm.clone(true); arm.name = 'twin_arm'; const hand = arm.children.find(o => o.name === n.hand.name); if (hand) hand.name = 'twin_hand';
     arm.position.x = -n.arm.position.x; arm.scale.x = -1; n.arm.parent.add(arm); if (n.other) n.other.visible = false;
     c.twin = {arm, hand, src: n.arm, srcHand: n.hand};
-    for (const h of HANDS) { const o = n.hand.getObjectByName('hand_' + h); if (o?.visible) setHand(c, h); }
+    for (const hh of HANDS) { const o = n.hand.getObjectByName('hand_' + hh); if (o?.visible) setHand(c, hh); }
   }
-  c.leds = []; c.root.traverse(o => { if (o.name === 'robo_led') c.leds.push(o); });
+  c.leds = []; c.fires = []; c.root.traverse(o => { if (o.name === 'robo_led') c.leds.push(o); if (o.name === 'hand_fire') c.fires.push(o); });
 }
 function stepHands() {
   const on = Math.sin(clock.elapsedTime * 6) > -0.2;
@@ -1214,7 +1317,7 @@ function applyDesign() {
   document.body.style.background = L.bg; dais.material.color.setHex(L.dais); ring.material.color.setHex(L.ring);
   hemi.color.setHex(L.sky); hemi.groundColor.setHex(L.gnd); rim.color.setHex(L.rim);
   if (scenK !== S.dz.stage || scenR !== PILE_R) { if (scenery) { scene.remove(scenery); scenery.traverse(o => { o.geometry?.dispose(); }); } scenery = buildScenery(S.dz.stage, PILE_R); scene.add(scenery); scenK = S.dz.stage; scenR = PILE_R; }
-  applyChar('jan', S.dz.cL); applyChar('mane', S.dz.cR);
+  applyChar('jan', S.dz.cL); applyChar('mane', S.dz.cR); for (const key in chars) applyCos(chars[key]);
   const C = DZ.coin.find(c => c.k === S.dz.coin) || DZ.coin[0]; MAT.copper.color.setHex(C.c); MAT.copper.emissive.setHex(C.e);
   for (const it of DZ.orn) {
     const on = !!S.dz.orn[it.k];
@@ -1227,6 +1330,8 @@ function stepDesign(dt) {
   const t = clock.elapsedTime;
   if (S.dz.coin === 'rainbow') MAT.copper.color.setHSL((t * 0.15) % 1, 0.85, 0.55);
   const mb = ornObj.mirror; if (mb && mb.visible) { mb.userData.ball.rotation.y = t * 0.9; }
+  const mk = ornObj.maneki; if (mk?.visible && mk.userData.wave) mk.userData.wave.rotation.x = -0.4 + Math.sin(t * 4) * 0.5;
+  const kg = ornObj.kingyo; if (kg?.visible && kg.userData.fish) kg.userData.fish.forEach((f, i) => { const a = t * (0.8 + i * 0.3) + i * 3; f.position.set(Math.cos(a) * 0.1, 0.3 + Math.sin(t * 1.3 + i) * 0.04, Math.sin(a) * 0.1); f.rotation.y = -a; });
   if (scenery?.userData.earth) scenery.userData.earth.rotation.y = t * 0.05;
   for (const key in chars) { const a = chars[key].acc; if (!a) continue;
     if (a.userData.blink) a.userData.blink.visible = Math.sin(t * 5) > -0.3;
@@ -1252,6 +1357,7 @@ function renderDesign() {
 function useDz(k) {
   if (dzTab === 'orn') { S.dz.orn[k] = !S.dz.orn[k]; applyDesign(); if (S.dz.orn[k]) clearOrnSpot(); }
   else if (dzTab === 'char') { const it = DZ.char.find(x => x.k === k); S.dz['c' + it.side] = k; applyDesign(); }
+  else if (dzTab === 'size') { S.dz.size = k; applyWide(); rebuildQuiet(); toast(sizeLv() ? '2本指で左右に動かすと、カメラを動かせます' : 'もとの広さにしました'); }
   else { S.dz[dzTab] = k; applyDesign(); }
   sfx('tap'); save(); renderDesign();
 }
@@ -1311,6 +1417,343 @@ function renderPip() {
   renderer.setScissorTest(false); renderer.setViewport(0, 0, w, H);
 }
 
+// ================= 顔 =================
+// ================= 顔：勝つと嬉しい顔、負けると悲しい顔 =================
+// 頭の絵の顔の部分（24×22ドット）だけを描き直した絵を2枚作り、勝ち負けで頭の絵だけ差し替える
+const FACE = {jan: {x: 46, y: 24, clr: [[8, 21, 0, 24]]}, mane: {x: 100, y: 0, clr: [[7, 9, 0, 24], [10, 14, 4, 9], [10, 14, 13, 18], [15, 21, 0, 24]]}};
+const FACE_C = {'#': [29, 21, 48], w: [255, 255, 255], p: [255, 143, 163], m: [90, 16, 32], k: [150, 30, 50], t: [232, 80, 90], b: [110, 190, 255]};
+const MOODS = {
+  jan: {
+    happy: [10, [
+      '......###......###......',
+      '.....#...#....#...#.....',
+      '....#.....#..#.....#....',
+      '..ppp..............ppp..',
+      '..ppp..............ppp..',
+      '.......mmmmmmmmmm.......',
+      '.......mkkkkkkkkm.......',
+      '........mkkttkkm........',
+      '.........mttttm.........',
+      '..........mmmm..........']],
+    sad: [8, [
+      '........##....##........',
+      '.....###........###.....',
+      '........................',
+      '......##........##......',
+      '......##........##......',
+      '.......b........b.......',
+      '.......b........b.......',
+      '......bb........bb......',
+      '..........mmmm..........',
+      '.........m....m.........',
+      '........m......m........']],
+  },
+  mane: {
+    happy: [7, [
+      '........................',
+      '........................',
+      '........................',
+      '........................',
+      '......##.......##.......',
+      '.....#..#.....#..#......',
+      '........................',
+      '........................',
+      '..pp...............pp...',
+      '..pp.....mmmmmmmm..pp...',
+      '.........mkkkkkkm.......',
+      '..........mttttm........',
+      '...........mmmm.........']],
+    sad: [7, [
+      '........#....#..........',
+      '.....###......###.......',
+      '........................',
+      '........................',
+      '........................',
+      '......##.......##.......',
+      '........................',
+      '........................',
+      '.......b........b.......',
+      '.......b........b.......',
+      '...........mmmm.........',
+      '..........m....m........']],
+  },
+};
+function paintFace(px, W, key, mood, s = 1) {
+  const F = FACE[key], [r0, rows] = MOODS[key][mood];
+  const put = (fx, fy, c) => { for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) { const i = (((F.y + fy) * s + dy) * W + (F.x + fx) * s + dx) * 4; px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255; } };
+  const get = (fx, fy) => { const i = ((F.y + fy) * s * W + (F.x + fx) * s) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+  // 目と口のまわりを、同じ列の上の方の肌で塗りつぶす（肌のむらも写る）
+  for (const [y0, y1, x0, x1] of F.clr) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, get(x, (y * 5 + x * 3) % 7));
+  rows.forEach((row, j) => { for (let x = 0; x < row.length; x++) { const c = FACE_C[row[x]]; if (c) put(x, r0 + j, c); } });
+}
+
+function initFace(c) {
+  try {
+    const head = c.root.getObjectByName('head'); if (!head) return;
+    const ms = []; head.traverse(o => { if (o.isMesh && o.material && o.material.map && o.material.map.image) ms.push(o); });
+    if (!ms.length) return;
+    const src = ms[0].material.map, img = src.image, W = img.width, H = img.height; if (!W || !H) return;
+    const make = mood => {
+      const cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H; const g = cv2.getContext('2d'); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, W, H); if (!d || !d.data) return null;
+      paintFace(d.data, W, c.key, mood, Math.max(1, Math.round(W / 128))); g.putImageData(d, 0, 0);
+      const t = new THREE.CanvasTexture(cv2); for (const k of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'wrapS', 'wrapT', 'generateMipmaps', 'anisotropy']) t[k] = src[k]; t.needsUpdate = true; return t;
+    };
+    const happy = make('happy'), sad = make('sad'); if (!happy || !sad) return;
+    c.faceMats = ms.map(o => o.material); c.faceTex = {normal: src, happy, sad}; c.face = null;
+  } catch (e) {}
+}
+function face(c, mood) { if (!c || !c.faceTex || c.face === mood) return; c.face = mood; const t = c.faceTex[mood || 'normal']; for (const m of c.faceMats) m.map = t; }
+
+// ================= 画面の揺れ =================
+let shakeA = 0, shakeHold = 0; const camOff = new THREE.Vector3();
+function shake(a, hold = 0) { shakeA = Math.max(shakeA, a); shakeHold = Math.max(shakeHold, hold); }
+function shakeOn() { if (shakeA < 0.002 || reduce) return; camOff.set((Math.random() - .5) * shakeA, (Math.random() - .5) * shakeA, 0); camera.position.add(camOff); }
+function shakeOff() { camera.position.sub(camOff); camOff.set(0, 0, 0); }
+function stepShake(dt) { if (shakeHold > 0) shakeHold -= dt; else shakeA = Math.max(0, shakeA - dt * 0.25); }
+
+// ================= ランダムな出来事（じゃんけんとは関係なく起きる） =================
+// ジャーマネが増えるものと、見るだけのものがある
+const evBase = () => Math.max(10, Math.floor(uv('prize') * uv('prizeMul') * S.mult * handMul()));
+function gift(n, x = 0, who = S.pick) { n = Math.floor(n); if (n <= 0) return; S.money += n; spill(n, x, who); gainPop(n, true); hud(true); save(); }
+const lm = (c, e = 0, o) => new THREE.MeshLambertMaterial({color: c, emissive: e, ...(o || {})});
+const addM = (g, geo, mat, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); g.add(o); return o; };
+function dropObj(o) { scene.remove(o); o.traverse(m => { m.geometry?.dispose(); }); }
+function makeCat() {
+  const cols = [[0xe8955a, 0xfff2e0], [0x8a8a94, 0xd8d8e0], [0x2a2a30, 0x2a2a30], [0xf4f0e8, 0xf4f0e8]], [c1, c2] = cols[Math.random() * cols.length | 0];
+  const g = new THREE.Group(), m = lm(c1), w = lm(c2), d = lm(0x14101a), body = new THREE.Group(); g.add(body);
+  addM(body, new THREE.BoxGeometry(0.3, 0.14, 0.14), m, 0, 0.16, 0); addM(body, new THREE.BoxGeometry(0.16, 0.08, 0.12), w, 0.05, 0.11, 0);
+  const head = new THREE.Group(); head.position.set(0.19, 0.25, 0); body.add(head); addM(head, new THREE.BoxGeometry(0.15, 0.13, 0.14), m);
+  addM(head, new THREE.BoxGeometry(0.03, 0.05, 0.1), w, 0.075, -0.03, 0);
+  for (const s of [-1, 1]) { const e = addM(head, new THREE.ConeGeometry(0.035, 0.07, 4), m, 0, 0.09, s * 0.04); e.rotation.y = Math.PI / 4; addM(head, new THREE.BoxGeometry(0.01, 0.025, 0.02), d, 0.076, 0.015, s * 0.035); }
+  const legs = []; for (const [x, z] of [[0.1, 0.045], [0.1, -0.045], [-0.1, 0.045], [-0.1, -0.045]]) { const p = new THREE.Group(); p.position.set(x, 0.11, z); body.add(p); addM(p, new THREE.BoxGeometry(0.04, 0.11, 0.04), m, 0, -0.055, 0); legs.push(p); }
+  const tail = new THREE.Group(); tail.position.set(-0.15, 0.2, 0); body.add(tail); const tm = addM(tail, new THREE.CylinderGeometry(0.014, 0.018, 0.22, 6), m, 0, 0.11, 0); tail.rotation.z = 0.5;
+  g.userData = {legs, tail, head, body}; g.scale.setScalar(1.5); return g;
+}
+function makeDrone() {
+  const g = new THREE.Group(), k = lm(0x2a2e3a), wM = lm(0xe8ecf2), led = new THREE.MeshBasicMaterial({color: 0x4ae8ff});
+  addM(g, new THREE.BoxGeometry(0.22, 0.07, 0.22), wM); addM(g, new THREE.BoxGeometry(0.1, 0.05, 0.08), k, 0, -0.05, 0.06); addM(g, new THREE.SphereGeometry(0.02, 8, 6), led, 0, 0, 0.12);
+  const rot = []; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const a = addM(g, new THREE.BoxGeometry(0.2, 0.02, 0.025), k, x * 0.12, 0.02, z * 0.12); a.rotation.y = Math.atan2(z, x) * -1 + Math.PI / 2 * 0;
+    a.rotation.y = -Math.atan2(z, x); const r = addM(g, new THREE.CylinderGeometry(0.09, 0.09, 0.006, 12), new THREE.MeshBasicMaterial({color: 0xcfd6e0, transparent: true, opacity: 0.45}), x * 0.2, 0.05, z * 0.2); rot.push(r); }
+  const box = new THREE.Group(); addM(box, new THREE.BoxGeometry(0.16, 0.12, 0.16), lm(0xc89a5a)); addM(box, new THREE.BoxGeometry(0.17, 0.125, 0.03), lm(0xffd23f)); box.position.y = -0.14; g.add(box);
+  g.userData = {rot, box}; g.scale.setScalar(1.3); return g;
+}
+function makeDino() {
+  const g = new THREE.Group(), m = lm(0x4a8a3a, 0x0a1a06, {flatShading: true}), b = lm(0xcfe08a, 0, {flatShading: true}), d = lm(0x14101a), wh = lm(0xffffff);
+  const body = addM(g, new THREE.IcosahedronGeometry(0.9, 1), m, 0, 1.7, 0); body.scale.set(1.4, 0.95, 0.85);
+  addM(g, new THREE.IcosahedronGeometry(0.55, 1), b, 0.35, 1.55, 0).scale.set(1.2, 0.8, 0.75);
+  const tail = addM(g, new THREE.ConeGeometry(0.55, 2.2, 7), m, -1.9, 1.75, 0); tail.rotation.z = Math.PI / 2 + 0.2;
+  const neck = new THREE.Group(); neck.position.set(1.0, 2.3, 0); g.add(neck);
+  addM(neck, new THREE.BoxGeometry(0.9, 0.55, 0.6), m, 0.45, 0.25, 0); const jaw = addM(neck, new THREE.BoxGeometry(0.8, 0.16, 0.5), m, 0.45, -0.05, 0);
+  for (const s of [-1, 1]) { addM(neck, new THREE.BoxGeometry(0.1, 0.1, 0.02), wh, 0.6, 0.38, s * 0.3); addM(neck, new THREE.BoxGeometry(0.05, 0.06, 0.03), d, 0.62, 0.38, s * 0.31); }
+  for (let i = 0; i < 5; i++) addM(neck, new THREE.ConeGeometry(0.035, 0.09, 4), wh, 0.15 + i * 0.16, 0.0, 0.2).rotation.x = Math.PI;
+  const legs = []; for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(-0.1, 1.3, s * 0.45); g.add(l); addM(l, new THREE.BoxGeometry(0.45, 0.8, 0.35), m, 0, -0.35, 0); addM(l, new THREE.BoxGeometry(0.55, 0.15, 0.4), m, 0.1, -0.85, 0); legs.push(l);
+    const a = addM(g, new THREE.BoxGeometry(0.28, 0.08, 0.08), m, 0.95, 1.6, s * 0.35); a.rotation.z = -0.6; }
+  for (let i = 0; i < 6; i++) { const sp = addM(g, new THREE.ConeGeometry(0.12, 0.3, 4), lm(0x2a5a2a), 0.6 - i * 0.45, 2.55 - Math.abs(i - 1.5) * 0.08, 0); sp.rotation.z = -0.1 * i; }
+  g.userData = {legs, neck, jaw}; return g;
+}
+function makeMeteor() {
+  const g = new THREE.Group(), add = {transparent: true, blending: THREE.AdditiveBlending, depthWrite: false};
+  addM(g, new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({color: 0xfff2c0}));
+  const t = addM(g, new THREE.ConeGeometry(0.09, 1.4, 10, 1, true), new THREE.MeshBasicMaterial({color: 0xffa040, opacity: 0.55, ...add}), 0, 0.7, 0);
+  addM(g, new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({color: 0xffc860, opacity: 0.35, ...add}));
+  return g;
+}
+function makeVisitorRoomba() {
+  const g = new THREE.Group(); addM(g, new THREE.CylinderGeometry(0.2, 0.2, 0.07, 20), lm(0x2a2a34)); addM(g, new THREE.CylinderGeometry(0.17, 0.17, 0.075, 20), lm(0xe8343a), 0, 0.01, 0);
+  addM(g, new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({color: 0x7aff5a}), 0.12, 0.05, 0);
+  const cat = makeCat(); cat.scale.setScalar(0.9); cat.position.y = 0.035; g.add(cat); g.userData.cat = cat; g.scale.setScalar(1.25); return g;
+}
+const EVS = [
+  {k: 'cat', w: 3, dur: 7, init(e) { e.o = makeCat(); e.dir = Math.random() < 0.5 ? 1 : -1; e.o.rotation.y = e.dir > 0 ? 0 : Math.PI; e.give = Math.random() < 0.5; scene.add(e.o); },
+    step(e, t) { const z = 0.95, sit = t > 2.6 && t < 4.4, x = e.dir * (-2.4 + Math.min(t, 2.6) * 0.92 + Math.max(0, t - 4.4) * 0.92);
+      const u = e.o.userData; e.o.position.set(x, surf(x, z, 0.15), z);
+      u.legs.forEach((l, i) => { l.rotation.z = sit ? 0 : Math.sin(t * 12 + (i % 2) * Math.PI + (i > 1 ? Math.PI / 2 : 0)) * 0.5; });
+      u.tail.rotation.z = 0.5 + Math.sin(t * 3) * 0.3; u.head.rotation.y = sit ? Math.sin(t * 1.5) * 0.4 + e.dir * 0.6 : 0; u.body.rotation.z = sit ? 0.25 : 0;
+      if (sit && !e.meow) { e.meow = 1; sfx('meow'); if (e.give) gift(evBase() * 3, 0); } } },
+  {k: 'roomba', w: 2, dur: 7, init(e) { e.o = makeVisitorRoomba(); scene.add(e.o); e.give = Math.random() < 0.6; },
+    step(e, t) { const a = t * 1.1 - 1.7, r = 0.9 + Math.sin(t * 2) * 0.15, x = Math.sin(a) * r * 1.6, z = 0.75 + Math.cos(a) * 0.35;
+      e.o.position.set(x, surf(x, z, 0.25), z); e.o.rotation.y = -a + Math.PI; e.o.userData.cat.rotation.y = Math.sin(t * 2) * 0.6;
+      if (t > 3.5 && !e.got) { e.got = 1; if (e.give) gift(evBase() * 5, x * 2, 'mane'); else sfx('suck'); } } },
+  {k: 'drone', w: 2, dur: 6.5, init(e) { e.o = makeDrone(); scene.add(e.o); e.o.position.set(3, 2.2, 0.6); },
+    step(e, t) { const u = e.o.userData; u.rot.forEach(r => { r.rotation.y += 0.9; });
+      if (t < 2) { const k = ease(t / 2); e.o.position.set(3 * (1 - k), 2.2 - 0.75 * k, 0.6); e.o.rotation.z = (1 - k) * 0.25; }
+      else if (t < 3.6) { e.o.position.set(Math.sin(t * 3) * 0.04, 1.45 + Math.sin(t * 4) * 0.03, 0.6); e.o.rotation.z = 0;
+        if (t > 2.4 && !e.drop) { e.drop = {y: 1.45 - 0.18, v: 0}; e.box = u.box; e.o.remove(u.box); scene.add(u.box); u.box.scale.setScalar(1.3); u.box.position.set(0, e.drop.y, 0.6); } }
+      else { const k = ease(Math.min(1, (t - 3.6) / 2)); e.o.position.set(-3.2 * k, 1.45 + 1.2 * k, 0.6); e.o.rotation.z = -k * 0.3; }
+      if (e.drop && !e.landed) { e.drop.v -= 9 * 1 / 60; e.drop.y += e.drop.v / 60 * 1; const fl = surf(0, 0.6, 0.12) + 0.08; e.box.position.y = Math.max(fl, e.box.position.y + e.drop.v / 30);
+        if (e.box.position.y <= fl) { e.landed = 1; dropObj(e.box); e.box = null; const n = evBase() * 10; burst(0, 14, n); gift(n, 0); sfx('merge'); } } },
+    end(e) { if (e.box) dropObj(e.box); } },
+  {k: 'dino', w: 1, dur: 9, init(e) { e.o = makeDino(); e.o.position.set(-8, -0.1, -4.6); e.o.scale.setScalar(1.1); scene.add(e.o); e.step = 0; },
+    step(e, t) { const u = e.o.userData, stop = t > 3.6 && t < 5.4, x = -8 + Math.min(t, 3.6) * 2.2 + Math.max(0, t - 5.4) * 2.2;
+      e.o.position.x = x; const ph = stop ? 0 : Math.sin(t * 5.2);
+      u.legs[0].rotation.z = ph * 0.45; u.legs[1].rotation.z = -ph * 0.45; e.o.position.y = -0.1 + (stop ? 0 : Math.abs(ph) * 0.08);
+      if (!stop && Math.floor(t * 5.2 / Math.PI) !== e.step) { e.step = Math.floor(t * 5.2 / Math.PI); shake(0.05); sfx('thud'); }
+      u.neck.rotation.y = stop ? Math.min(1, (t - 3.6) * 2) * 0.9 : 0; u.neck.rotation.z = stop ? 0.15 : 0; u.jaw.rotation.z = stop && t > 4 && t < 5 ? -0.5 : 0;
+      if (stop && t > 4 && !e.roar) { e.roar = 1; sfx('roar'); shake(0.14, 0.6); for (const k in chars) face(chars[k], 'sad'); } } },
+  {k: 'meteor', w: 1.5, dur: 6, init(e) { e.m = []; e.got = 0; e.sky = {h: hemi.intensity}; },
+    step(e, t, dt) { hemi.intensity = e.sky.h * (t < 0.6 ? 1 - t * 0.6 : t > 5.2 ? 0.64 + (t - 5.2) * 0.45 : 0.64);
+      if (t < 4.5 && Math.random() < dt * 4) { const land = e.got < 4 && Math.random() < 0.45, o = makeMeteor(); scene.add(o);
+        const p0 = land ? new THREE.Vector3(1.6 + Math.random(), 4.2, -0.5) : new THREE.Vector3(-2 + Math.random() * 6, 5, -5 - Math.random() * 3);
+        const p1 = land ? new THREE.Vector3((Math.random() - .5) * 0.8, 0, 0.3 + Math.random() * 0.5) : new THREE.Vector3(p0.x - 3.5, -0.5, p0.z + 1);
+        if (land) { e.got++; p1.y = surf(p1.x, p1.z, 0.1); }
+        const dir = p1.clone().sub(p0); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize().negate()); e.m.push({o, p0, p1, t: 0, T: land ? 0.9 : 1.3, land}); sfx('whoosh'); }
+      for (let i = e.m.length - 1; i >= 0; i--) { const s = e.m[i]; s.t += dt; const u = Math.min(1, s.t / s.T); s.o.position.lerpVectors(s.p0, s.p1, u);
+        if (u >= 1) { dropObj(s.o); e.m.splice(i, 1); if (s.land) { const n = evBase() * 2; burst(s.p1.x / 0.45, 8, n * 20); gift(n, s.p1.x / 0.45); shake(0.04); } } } },
+    end(e) { e.m.forEach(s => dropObj(s.o)); hemi.intensity = e.sky.h; } },
+  {k: 'quake', w: 1.5, dur: 3.2, init(e) { e.give = Math.random() < 0.5; shake(0.07, 2.4); sfx('thud'); for (const k in chars) face(chars[k], 'sad'); },
+    step(e, t) { if (t < 2.6) for (const p of pile) if (p.state === 'rest' && Math.random() < 0.5) { p.o.position.x += (Math.random() - .5) * 0.02; p.o.position.y += Math.random() * 0.02; }
+      if (t > 0.8 && !e.t2) { e.t2 = 1; sfx('thud'); } if (t > 2.8 && !e.done) { e.done = 1; if (e.give) { const n = evBase() * 4; burst(0, 10, n); gift(n, 0); } } } },
+  {k: 'money', w: 1, dur: 4, init(e) { e.n = evBase() * 25; e.wave = 0; for (const k in chars) face(chars[k], 'happy'); },
+    step(e, t) { const w = Math.min(3, Math.floor(t / 0.8) + 1); while (e.wave < w) { e.wave++; rainFx(e.n * 10); gift(e.n / 3, (Math.random() - .5) * 2); sfx('coin'); } } },
+];
+let evT = 45 + Math.random() * 45, ev = null, evNext = 0;
+function startEv(k) {
+  if (ev) endEv();
+  const d = k ? EVS.find(x => x.k === k) : (() => { let r = Math.random() * EVS.reduce((a, x) => a + x.w, 0); return EVS.find(x => (r -= x.w) < 0) || EVS[0]; })();
+  ev = {d, t: 0}; d.init(ev);
+}
+function endEv() { if (!ev) return; ev.d.end?.(ev); if (ev.o) dropObj(ev.o); ev = null; }
+function stepEv(dt) {
+  if (ev) { ev.t += dt; ev.d.step(ev, ev.t, dt); if (ev.t >= ev.d.dur) endEv(); return; }
+  if (!started || jp || Q.isOpen() || S.rounds < 8) return;
+  evT -= dt; if (evT > 0) return; evT = 40 + Math.random() * 70; startEv();
+}
+
+// ================= レアな大当たり（10種類の場面） =================
+const JP_DUR = 4.2;
+const JPS = [
+  {k: 'kin', bg: 'radial-gradient(120% 80% at 50% 40%,#fff2a0 0%,#e0a010 45%,#4a2a00 100%)', hemi: [0xfff0b0, 0x8a5a00], rim: 0xffd23f,
+    step(j, t) { if (t - (j.r || 0) > 0.5 && t < 3.4) { j.r = t; rainFx(1e13); } } },
+  {k: 'uchu', bg: '#000', hemi: [0x9fb8ff, 0x101030], rim: 0x6a8aff, dots: 'star',
+    step(j, t) { const k = Math.sin(Math.min(1, t / 3.6) * Math.PI); for (const key in chars) { const c = chars[key]; c.root.position.y = k * 0.5; c.root.rotation.z = Math.sin(t * 1.3 + (key === 'jan' ? 0 : 2)) * 0.15 * k; } },
+    end() { for (const key in chars) { chars[key].root.position.y = 0; chars[key].root.rotation.z = 0; } } },
+  {k: 'sakura', bg: 'linear-gradient(180deg,#ffd8ea 0%,#ff9ac4 55%,#8a3a6a 100%)', hemi: [0xffe0f0, 0x8a3a6a], rim: 0xff8ac0, dots: 'petal'},
+  {k: 'hanabi', bg: 'linear-gradient(180deg,#05051a 0%,#141440 70%,#2a1a3a 100%)', hemi: [0xb0a0ff, 0x101030], rim: 0xff6ad0,
+    init(j) { j.p = []; },
+    step(j, t, dt) { if (t < 3.5 && t - (j.r ?? -1) > (reduce ? 1 : 0.42)) { j.r = t; const c = [0xff3a5a, 0xffd23f, 0x3af0ff, 0x7aff5a, 0xff7aff][Math.random() * 5 | 0], at = new THREE.Vector3((Math.random() - .5) * 3.2, 1.8 + Math.random() * 1.2, -1.5 - Math.random());
+        const mat = new THREE.MeshBasicMaterial({color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false}), geo = GEO.spark || (GEO.spark = new THREE.SphereGeometry(0.035, 6, 4));
+        for (let i = 0; i < (reduce ? 16 : 36); i++) { const o = new THREE.Mesh(geo, mat); o.position.copy(at); scene.add(o); const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1), v = 1.6 + Math.random() * 0.4;
+          j.p.push({o, mat, v: new THREE.Vector3(Math.sin(b) * Math.cos(a) * v, Math.cos(b) * v, Math.sin(b) * Math.sin(a) * v), l: 1.4}); } sfx('pop'); }
+      for (let i = j.p.length - 1; i >= 0; i--) { const s = j.p[i]; s.l -= dt; s.v.y -= 1.4 * dt; s.v.multiplyScalar(1 - dt * 1.2); s.o.position.addScaledVector(s.v, dt); s.mat.opacity = Math.max(0, s.l / 1.4); if (s.l <= 0) { scene.remove(s.o); j.p.splice(i, 1); } } },
+    end(j) { j.p.forEach(s => scene.remove(s.o)); } },
+  {k: 'aurora', bg: 'linear-gradient(180deg,#020818 0%,#0a2a3a 60%,#04101a 100%)', hemi: [0xa0ffd0, 0x102030], rim: 0x7affc0, dots: 'aurora'},
+  {k: 'umi', bg: 'linear-gradient(180deg,#0a5ab0 0%,#063a7a 50%,#021a3a 100%)', hemi: [0x8ad0ff, 0x02204a], rim: 0x3af0ff, dots: 'bubble',
+    init() { scene.fog = new THREE.Fog(0x0a4a8a, 3, 11); }, end() { scene.fog = null; } },
+  {k: 'kaminari', bg: 'linear-gradient(180deg,#0a0a14 0%,#1a1a2a 100%)', hemi: [0xc0c8ff, 0x101018], rim: 0xa0b0ff, dots: 'flash',
+    init(j) { j.b = null; j.n = 0; },
+    step(j, t) { const at = [0.5, 1.5, 2.6, 3.3]; if (j.n < at.length && t > at[j.n]) { j.n++; if (j.b) dropObj(j.b);
+        const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({color: 0xf0f4ff}); let x = (Math.random() - .5) * 3, y = 4.5; const z = -2;
+        while (y > 0) { const nx = x + (Math.random() - .5) * 0.7, ny = y - 0.5 - Math.random() * 0.3, len = Math.hypot(nx - x, ny - y), seg = addM(g, new THREE.BoxGeometry(0.05, len, 0.05), m, (x + nx) / 2, (y + ny) / 2, z); seg.rotation.z = Math.atan2(x - nx, ny - y) * -1; x = nx; y = ny; }
+        scene.add(g); j.b = g; j.bt = t; shake(0.12); sfx('zap'); }
+      if (j.b && t - j.bt > 0.25) { dropObj(j.b); j.b = null; } },
+    end(j) { if (j.b) dropObj(j.b); } },
+  {k: 'slot', bg: 'radial-gradient(120% 70% at 50% 40%,#a0101a 0%,#4a0010 60%,#120006 100%)', hemi: [0xffe2b0, 0x3a0a10], rim: 0xff3a5a, dots: 'reel'},
+  {k: 'disco', bg: 'radial-gradient(120% 80% at 50% 30%,#3a0a5a 0%,#10051e 70%)', hemi: [0xffffff, 0x200a30], rim: 0xff3ad0, dots: 'disco',
+    init(j) { j.g = new THREE.Group(); const ball = addM(j.g, new THREE.IcosahedronGeometry(0.3, 2), lm(0xe8eef8, 0x50506a, {flatShading: true}), 0, 2.4, 0); j.ball = ball; j.cones = [];
+      for (let i = 0; i < 4; i++) { const m = new THREE.MeshBasicMaterial({color: [0xff3a5a, 0x3af0ff, 0x7aff5a, 0xffd23f][i], transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide});
+        const piv = new THREE.Group(); piv.position.y = 2.4; j.g.add(piv); const cn = addM(piv, new THREE.ConeGeometry(0.5, 2.6, 16, 1, true), m, 0, -1.3, 0); j.cones.push(piv); }
+      scene.add(j.g); },
+    step(j, t) { j.ball.rotation.y = t * 2; j.cones.forEach((p, i) => { p.rotation.set(Math.sin(t * 2 + i) * 0.6, t * 1.5 + i * Math.PI / 2, Math.cos(t * 1.7 + i) * 0.5); }); hemi.color.setHSL((t * 0.5) % 1, 0.8, 0.6);
+      for (const key in chars) chars[key].root.position.y = Math.abs(Math.sin(t * 6)) * 0.08; },
+    end(j) { dropObj(j.g); for (const key in chars) chars[key].root.position.y = 0; } },
+  {k: 'ryu', bg: 'radial-gradient(120% 80% at 50% 40%,#5a3a00 0%,#1e1200 70%)', hemi: [0xffe8a0, 0x4a2a00], rim: 0xffd23f,
+    init(j) { j.g = new THREE.Group(); const gm = lm(0xffc83a, 0x7a4a00, {flatShading: true}); j.seg = [];
+      for (let i = 0; i < 18; i++) { const r = 0.2 - i * 0.008, s = addM(j.g, new THREE.IcosahedronGeometry(r, 0), gm); j.seg.push(s); if (i % 3 === 1) { const f = addM(s, new THREE.ConeGeometry(0.06, 0.18, 4), lm(0xff5a2a, 0x601000), 0, r, 0); } }
+      const h = j.seg[0]; addM(h, new THREE.BoxGeometry(0.34, 0.2, 0.24), gm, 0.12, 0, 0); for (const s of [-1, 1]) { const hn = addM(h, new THREE.ConeGeometry(0.03, 0.22, 5), lm(0xfff2c0), -0.02, 0.18, s * 0.08); hn.rotation.z = 0.7; addM(h, new THREE.SphereGeometry(0.03, 6, 4), new THREE.MeshBasicMaterial({color: 0xff2a2a}), 0.18, 0.06, s * 0.1); }
+      scene.add(j.g); },
+    step(j, t) { j.seg.forEach((s, i) => { const u = t * 1.6 - i * 0.16, r = 1.5 - Math.sin(u * 0.5) * 0.3; s.position.set(Math.sin(u) * r, 0.7 + u * 0.18 + Math.sin(u * 2) * 0.2, Math.cos(u) * r * 0.7 - 0.2); });
+      const a = j.seg[0], b = j.seg[1]; a.lookAt(b.position); a.rotateY(Math.PI / 2 + Math.PI); if (t - (j.r || 0) > 0.7 && t < 3.6) { j.r = t; burst(0, 6, 1e12); } },
+    end(j) { dropObj(j.g); } },
+];
+let jp = null, jpNext = 0;
+function jpDots(kind) {
+  const n = reduce ? 6 : 26, r = Math.random;
+  if (kind === 'reel') return '<div class="reels">' + [0, 1, 2].map(i => `<div class="reel r${i}"><div>${['7', '★', '¥', '♦', '$', '♣', '7'].map(c => `<b>${c}</b>`).join('')}<b>7</b></div></div>`).join('') + '</div>';
+  if (kind === 'flash' || kind === 'aurora' || kind === 'disco') return `<i class="fx ${kind}"></i>`;
+  let h = ''; for (let i = 0; i < n; i++) h += `<i class="d ${kind}" style="left:${(r() * 100).toFixed(1)}%;top:${(r() * 100).toFixed(1)}%;animation-delay:${(r() * 2).toFixed(2)}s;animation-duration:${(1.6 + r() * 2).toFixed(2)}s"></i>`;
+  return h;
+}
+function startJp(i) {
+  if (jp) endJp();
+  const d = JPS[i ?? (Math.random() * JPS.length | 0)];
+  jp = {d, t: 0, sun: sun.color.getHex(), si: sun.intensity, hi: hemi.intensity};
+  document.body.style.background = d.bg; hemi.color.setHex(d.hemi[0]); hemi.groundColor.setHex(d.hemi[1]); rim.color.setHex(d.rim);
+  const o = $('jp'); o.innerHTML = d.dots ? jpDots(d.dots) : ''; o.className = 'jp on ' + d.k;
+  d.init?.(jp); sfx('jp'); buzz('big'); shake(0.05);
+}
+function endJp() {
+  if (!jp) return; jp.d.end?.(jp);
+  sun.color.setHex(jp.sun); sun.intensity = jp.si; hemi.intensity = jp.hi; const o = $('jp'); o.className = 'jp'; o.innerHTML = '';
+  jp = null; applyDesign();
+}
+function stepJp(dt) { if (!jp) return; jp.t += dt; jp.d.step?.(jp, jp.t, dt); if (jp.t >= (reduce ? 2.4 : JP_DUR)) endJp(); }
+function stepExtra(dt) { stepEv(dt); stepJp(dt); stepShake(dt); stepHandFx(); }
+
+// ================= 裏ショップ：出す手のバリエーション =================
+const HSTY = [
+  {k: 'base', name: 'いつもの手', p: 0, sw: '#f6d2a6'},
+  {k: 'big', name: '大きな手', p: 1e9, sw: '#f6d2a6'},
+  {k: 'paw', name: 'ネコの手', p: 8e9, sw: '#e8a060'},
+  {k: 'ice', name: '氷の手', p: 6e10, sw: '#bfe8ff'},
+  {k: 'fire', name: '炎の手', p: 4e11, sw: '#ff7a2a'},
+  {k: 'ghost', name: 'おばけの手', p: 3e12, sw: 'rgba(255,255,255,.45)'},
+  {k: 'goldH', name: '金の手', p: 2e13, sw: '#ffc83a'},
+  {k: 'rainbowH', name: '虹の手', p: 1.5e14, sw: 'linear-gradient(90deg,#f33,#fd3,#3f6,#3cf,#a3f)'},
+];
+const HS_M = {paw: lm(0xe8a060, 0x2a1408), ice: lm(0xbfe8ff, 0x10345a, {transparent: true, opacity: 0.78}), fire: lm(0xff7a2a, 0xb03000), ghost: lm(0xffffff, 0x303050, {transparent: true, opacity: 0.42, depthWrite: false}),
+  goldH: lm(0xffc83a, 0x6a4300), rainbowH: lm(0xff3a3a, 0x301010)};
+function hsRows(h) {
+  let seen = true;
+  return HSTY.map((it, i) => {
+    const own = it.p === 0 || !!S.hs.own[it.k], show = devOn || i === 0 || own || seen; if (!own) seen = false;
+    const sw = `<i class="sw" style="background:${it.sw}"></i>`;
+    if (!show) return `<div class="row locked"><div><h3>？？？</h3></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
+    if (!own) return `<div class="row ura hs" data-hs="${it.k}"><div><h3>${sw}${it.name}</h3></div><button class="buy" data-hk="${it.k}" data-p="${it.p}" ${h < it.p ? 'disabled' : ''} aria-label="${it.name}を${fmt(it.p)}Jで買う">${fmt(it.p)}J</button></div>`;
+    const using = S.hs.use === it.k;
+    return `<div class="row ura hs dz own${using ? ' using' : ''}" data-hs="${it.k}"><div><h3>${sw}${it.name}</h3></div><button class="buy use2${using ? ' max' : ''}" data-hu="${it.k}" ${using ? 'disabled' : ''} aria-label="${it.name}を${using ? '使用中' : '使う'}">${using ? '使用中' : '使う'}</button></div>`;
+  }).join('');
+}
+function stepHandFx() {
+  const t = clock.elapsedTime;
+  if (S.hs.use === 'rainbowH') HS_M.rainbowH.color.setHSL((t * 0.3) % 1, 0.9, 0.55);
+  if (S.dz.glove === 'gNeon') GLOVE_M.gNeon.emissive.setHSL(0.5 + Math.sin(t * 3) * 0.05, 0.9, 0.25 + Math.sin(t * 6) * 0.08);
+  for (const key in chars) { const c = chars[key]; if (c.fires) c.fires.forEach((f, i) => { const s = 0.8 + Math.sin(t * 18 + i * 2.1) * 0.25; f.scale.set(s, 0.8 + Math.sin(t * 13 + i) * 0.35, s); }); }
+}
+
+// ================= デザイン：手袋・衣装 =================
+const GLOVE_M = {gWhite: lm(0xf4f4f0, 0x202020), gKnit: lm(0xd8cfb4), gLeather: lm(0x5a3418, 0x100400), gBox: lm(0xd8262e, 0x300404), gNeon: lm(0x3af0ff, 0x1a8090), gGold: lm(0xffc83a, 0x6a4300)};
+function bodyBox(c) {
+  const b = c.root.getObjectByName('body'); if (b?.isMesh && b.geometry) { b.geometry.computeBoundingBox(); const bb = b.geometry.boundingBox.clone(); if (bb.max.y - bb.min.y < 1.2 && bb.max.x - bb.min.x < 1.2) return {node: b, bb}; }
+  return {node: b || c.root, bb: new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.24), new THREE.Vector3(0.3, 0.78, 0.24))};
+}
+function makeCos(k, bb) {
+  const g = new THREE.Group(), e = 0.025, W = bb.max.x - bb.min.x + e * 2, H = bb.max.y - bb.min.y + e, D = bb.max.z - bb.min.z + e * 2;
+  const cx = (bb.max.x + bb.min.x) / 2, cy = bb.min.y + H / 2 - e / 2, cz = (bb.max.z + bb.min.z) / 2, fz = cz + D / 2, bz = cz - D / 2;
+  const shell = (c, em = 0, h = H) => addM(g, new THREE.BoxGeometry(W, h, D), lm(c, em), cx, bb.min.y + h / 2, cz);
+  const front = (w, h, c, y, x = cx, z = fz + 0.005, d = 0.01, em = 0) => addM(g, new THREE.BoxGeometry(w, h, d), lm(c, em), x, y, z);
+  if (k === 'cJersey') { shell(0x2f6fe0); for (const s of [-1, 1]) front(0.04, H * 0.98, 0xffffff, cy, cx + s * W * 0.32); front(0.015, H * 0.8, 0xdddddd, cy + H * 0.08); }
+  else if (k === 'cSuit') { shell(0x1c1c28); const v = new THREE.Shape(); v.moveTo(-W * 0.2, H / 2); v.lineTo(W * 0.2, H / 2); v.lineTo(0, -H * 0.05); v.lineTo(-W * 0.2, H / 2);
+    const sh = addM(g, new THREE.ShapeGeometry(v), lm(0xffffff, 0x202020), cx, cy, fz + 0.006); front(0.06, H * 0.36, 0xd8262e, cy + H * 0.18, cx, fz + 0.012, 0.012); front(0.04, 0.04, 0xd8262e, cy + H * 0.4, cx, fz + 0.014, 0.014);
+    for (let i = 0; i < 2; i++) front(0.03, 0.03, 0xc8c8c8, cy - H * 0.15 - i * 0.12, cx + 0.06, fz + 0.012, 0.012); }
+  else if (k === 'cKimono') { shell(0x2a3a7a, 0x04081a); for (const s of [-1, 1]) { const c = front(0.05, H * 0.7, 0xfff6e8, cy + H * 0.12, cx + s * W * 0.1); c.rotation.z = s * 0.45; }
+    addM(g, new THREE.BoxGeometry(W + 0.02, H * 0.18, D + 0.02), lm(0xe8b830, 0x3a2600), cx, bb.min.y + H * 0.42, cz); front(0.12, 0.05, 0xd8262e, bb.min.y + H * 0.42, cx, fz + 0.016, 0.02); }
+  else if (k === 'cArmor') { shell(0x6a1414, 0x140202); for (let i = 0; i < 4; i++) front(W * 0.96, 0.025, 0xe8b830, bb.min.y + H * (0.2 + i * 0.18), cx, fz + 0.006, 0.012, 0x3a2600);
+    for (const s of [-1, 1]) { const sp = addM(g, new THREE.BoxGeometry(0.22, 0.06, D * 0.9), lm(0x2a2a30), cx + s * (W / 2 + 0.06), bb.max.y - 0.02, cz); sp.rotation.z = -s * 0.35; } }
+  else if (k === 'cHero') { shell(0x2a4ad8, 0x060a30); const em = addM(g, new THREE.OctahedronGeometry(0.11, 0), lm(0xffd23f, 0x5a4000), cx, cy + H * 0.12, fz + 0.01); em.scale.z = 0.2;
+    front(W * 1.0, 0.05, 0xffd23f, bb.min.y + H * 0.22, cx, fz + 0.006, 0.012); const cape = addM(g, new THREE.BoxGeometry(W * 1.05, H * 1.15, 0.03), lm(0xd8262e, 0x300404), cx, cy - H * 0.08, bz - 0.04); cape.rotation.x = 0.14; }
+  else if (k === 'cSpace') { shell(0xeef2f8, 0x202428); addM(g, new THREE.BoxGeometry(W * 0.7, H * 0.7, 0.18), lm(0xc8ccd4), cx, cy + 0.02, bz - 0.09);
+    front(W * 0.42, H * 0.22, 0x2a2e3a, cy + H * 0.08); [0xff3a3a, 0x3ad08a, 0x3a8cff].forEach((c, i) => front(0.04, 0.04, c, cy + H * 0.08, cx - 0.07 + i * 0.07, fz + 0.012, 0.012, c)); front(W, 0.04, 0xff7a2a, bb.min.y + H * 0.3); }
+  else if (k === 'cGold') { shell(0xffc83a, 0x6a4300); const v = new THREE.Shape(); v.moveTo(-W * 0.16, H / 2); v.lineTo(W * 0.16, H / 2); v.lineTo(0, H * 0.05); v.lineTo(-W * 0.16, H / 2);
+    addM(g, new THREE.ShapeGeometry(v), lm(0xffffff, 0x303030), cx, cy, fz + 0.006); for (const s of [-1, 1]) { const b = front(0.07, 0.05, 0x111111, cy + H * 0.4, cx + s * 0.035, fz + 0.012, 0.02); b.rotation.z = s * 0.3; } }
+  return g;
+}
+function applyCos(c) {
+  const k = S.dz.cos || 'cNone'; if (c.cosK === k) return; c.cosK = k;
+  if (c.cos) { c.cos.parent?.remove(c.cos); c.cos.traverse(m => m.geometry?.dispose()); c.cos = null; }
+  if (k === 'cNone') return; const {node, bb} = bodyBox(c); c.cos = makeCos(k, bb); node.add(c.cos);
+}
+
 // ================= ループ =================
 const clock = new THREE.Clock();
 let started = false, pulse = 0;
@@ -1319,16 +1762,16 @@ renderer.setAnimationLoop(() => {
   { const now = Date.now(); if (started && now - wallT > 5000) welcomeBack(); wallT = now; }
   if (started) { roundT += dt; while (steps.length && steps[0].s <= roundT) steps.shift().fn(); }
   for (const k in chars) chars[k].mixer.update(dt);
-  stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt);
+  stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt); stepExtra(dt);
   if (winT > 0) { winT = Math.max(0, winT - dt); const c = $('winChip'), sec = Math.ceil(winT); c.hidden = !winT; if (c.dataset.s != sec) { c.dataset.s = sec; c.textContent = '勝ちっぱなし ' + sec; if (!winT && openSheet === 'shop') renderShop(); } }
   if (started && questOpen()) { questT += dt; if (questT >= QUEST_SEC) { questT -= QUEST_SEC; questEarn(); } }
   pulse += dt; if (glow.visible) { beamMat.opacity = 0.42 + 0.18 * Math.sin(pulse * 5); halo.rotation.z += dt; }
   if (Q.isOpen()) { if (Q.pipOn()) { stepCine(dt); renderPip(); } }
-  else { cc = cn = null; controls.update(); renderer.render(scene, camera); }
+  else { cc = cn = null; controls.update(); clampTarget(); shakeOn(); renderer.render(scene, camera); shakeOff(); }
   Q.frame(dt, cv);
 });
 Promise.all([load('jan'), load('mane')]).then(([j, m]) => {
-  chars.jan = j; chars.mane = m;
+  chars.jan = j; chars.mane = m; initFace(j); initFace(m);
   setHandsUI(); setTend(S.tend, true); questTab(); applyWide(); rebuild(); topTier(); $('money').textContent = fmt(S.money);
   { const p = S.pick; S.pick = null; choose(p); }
   hud(); const l = $('load'); l.style.opacity = 0; setTimeout(() => l.remove(), 400);
