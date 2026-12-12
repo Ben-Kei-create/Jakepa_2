@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Xcode のターゲットの Info（または Info.plist）に足すもの。
+     上の4つは今すぐ。下の3つは AdMob を入れるときに足す（ID は AdMob の画面のものに置きかえる）。 -->
+<plist version="1.0">
+<dict>
+	<!-- 今すぐ -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBg</string>
+	</dict>
+	<key>UIRequiresFullScreen</key>
+	<true/>
+	<key>UIStatusBarHidden</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<!-- AdMob を入れるとき -->
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>あなたに合った広告を出すために使います。許可しなくても遊べます。</string>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<!-- Google の一覧（https://developers.google.com/admob/ios/quick-start の SKAdNetwork の項）をそのまま貼る。最初の1つは Google 自身： -->
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
+</dict>
+</plist>

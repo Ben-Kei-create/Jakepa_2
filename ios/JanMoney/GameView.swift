@@ -22,7 +22,7 @@ struct GameView: UIViewRepresentable {
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
-        web.backgroundColor = .black
+        web.backgroundColor = UIColor(named: "LaunchBg") ?? .black   // 起動画面と同じ色で、黒く光らないように
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
