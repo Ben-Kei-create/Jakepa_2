@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.17.0
+// ジャン・マネー 試作 v0.18.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
