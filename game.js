@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.25.1
+// ジャン・マネー 試作 v0.26.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -18,14 +18,14 @@ function fmt(n) {
 // ================= セーブ =================
 const KEY = 'janmoney.v1';
 // pick は初めからジャン。どちらも選んでいない状態は作らない
-const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 6, up: {}, spd100: 1, lv100: 1, sound: true, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, autoOff: false, xp: 0, rank: 1, chests: [], dly: null};
+const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 6, up: {}, spd100: 1, lv100: 1, sound: true, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, st: {}, ach: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, autoOff: false, xp: 0, rank: 1, chests: [], dly: null};
 let hadSave = false;
 // ジャーマネの最大は9999垓。それより上は増えない
 const MAX_J = 9999e20;
 let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; if (!s.lv100) o.lv100 = 0; if (!s.spd100) o.spd100 = 0; /* 前の保存は段の置きかえをする */ o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
 const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1', font: 'fBase', pose: {jan: {dx: 0, dz: 0, ry: 0}, mane: {dx: 0, dz: 0, ry: 0}}});
 S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own, fBase: 1}; if (S.handsUI === false) S.dz.own.uiHands = 1; /* 前の版で札を消していた人は、そのまま消せる */ S.dz.orn = {...S.dz.orn}; S.dz.pose = {jan: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.jan || {})}, mane: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.mane || {})}};
-S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own}; S.taka = {...(S.taka || {})}; if (S.ura && S.ura.slot) { S.ura = {...S.ura, tower: 1}; delete S.ura.slot; }
+S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own}; S.taka = {...(S.taka || {})}; S.st = {...(S.st || {})}; S.ach = {...(S.ach || {})}; S.st.peak = Math.max(S.st.peak || 0, S.money || 0, S.runMax || 0); if (S.ura && S.ura.slot) { S.ura = {...S.ura, tower: 1}; delete S.ura.slot; }
 if (!(S.money <= MAX_J)) S.money = Number.isFinite(S.money) ? MAX_J : 0;
 function save() { S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 // 閉じる（裏へ回す）ときに時刻を残し、戻ってきたら必ず「留守の間」の受け取り画面を出す
@@ -182,6 +182,7 @@ function takaRows(h) {
 }
 function takaBuy(k) { const f = TAKA.find(x => x.k === k), it = f && tkNext(f); if (!it || tkLock(it) || have() < it.p) return false;
   S.money -= it.p; S.taka[k] = tkN(k) + 1; spend(it.p); return it; }
+let msView = 'day', achOn = false;
 let uraTab = 'mono';
 // ---- 起動の演出（約3秒、2回目からは半分）。タップで飛ばせる ----
 function intro(l) {
@@ -267,7 +268,7 @@ function miniStep(dt) {
     if (m.y <= 46) { m.y = 46; m.ph = m.held ? 'carry' : 'back'; if (!m.held && m.res === 'miss') m.msg = 'おしい！'; }
   } else if (m.ph === 'carry') { m.x -= 120 * dt; m.held.x = m.x; m.held.y = m.y + 22; if (m.x <= 38) { m.x = 38; m.ph = 'drop'; m.t = 0; m.open = 1; m.fall2 = m.held; m.held = null; m.fall2.vy = 0; } }
   else if (m.ph === 'drop') { const o = m.fall2; o.vy += 900 * dt; o.y += o.vy * dt;
-    if (o.y > 430) { const d = UFO_P[o.t]; miniWin(perRound() * d.v, d.n, o.t === 'cat' || o.t === 'gem'); m.pile.push(ufoItem(['bill', 'bill', 'bag', 'bar', 'gem', 'cat'][Math.floor(Math.random() * 6)])); m.fall2 = null; m.ph = 'back'; } }
+    if (o.y > 430) { const d = UFO_P[o.t]; miniWin(perRound() * d.v, d.n, o.t === 'cat' || o.t === 'gem'); stc('ufo'); m.pile.push(ufoItem(['bill', 'bill', 'bag', 'bar', 'gem', 'cat'][Math.floor(Math.random() * 6)])); m.fall2 = null; m.ph = 'back'; } }
   else if (m.ph === 'back') { m.open = 1; m.x += 120 * dt; if (m.x >= 100) { m.x = 100; m.ph = 'move'; miniUi(); } }
   if (m.fall) { const o = m.fall, d = UFO_P[o.t]; o.vy += 900 * dt; o.y += o.vy * dt; const fl = 392 - d.h / 2 - Math.random() * 4; if (o.y >= fl) { o.y = fl; m.pile.push(o); m.fall = null; } }
   if (m.ph !== 'grab' && m.ph !== 'drop' && m.ph !== 'carry' && !m.held && m.ph !== 'down') m.open = Math.min(1, m.open + dt * 3);
@@ -286,7 +287,7 @@ function twDrop() {
   t.cur = {x: t.n % 2 ? 260 : 40, w: c.w, dir: t.n % 2 ? -1 : 1};
 }
 function twEnd() {
-  const t = mini.tw, v = twPay(t.n, t.perf) * perRound(); t.ph = 'end';
+  const t = mini.tw, v = twPay(t.n, t.perf) * perRound(); t.ph = 'end'; if (t.n > (S.st.tw || 0)) S.st.tw = t.n;
   if (t.n <= 0) { mini.msg = 'くずれた…'; sfx('lose'); save(); miniUi(); return; }
   miniWin(v, t.top ? 'てっぺん' : `${t.n}だん`, t.n >= 15); if (t.perf) mini.msg += `・ぴったり${t.perf}回`; miniUi();
 }
@@ -753,6 +754,7 @@ function topTier() { const c = counts(); let t = -1; c.forEach((n, i) => { if (n
 const have = () => Math.min(S.money, Math.floor(shown));
 let haveWas = -1;
 function stepMoney(dt) {
+  if (S.money > (S.st.peak || 0)) S.st.peak = S.money;
   if (S.money > (S.runMax || 0)) { const was = S.runMax || 0; S.runMax = S.money; if (was < STAR_AT && S.money >= STAR_AT && allClear()) { ann('mane', '転生できるようになったよ…！'); shopBadge(); } }
   if (shown !== S.money) { const d = S.money - shown; shown += Math.abs(d) < 1 ? d : d * Math.min(1, dt * 8); if (Math.abs(S.money - shown) < 0.5) shown = S.money; $('money').textContent = fmt(shown); }
   const h = have(); if (h !== haveWas) { haveWas = h; shopBadge(); syncShop(); }
@@ -993,7 +995,7 @@ function round() {
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
       const sub = [solo > 1 ? 'ひとり勝ち×3' : '', fm > 1 ? `フィーバー×${fm}` : '', S.star ? `★×${Math.round(starMul() * 100) / 100}` : '', boostMul() > 1 ? 'ブースト×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
       say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : solo > 1 ? 'ひとり勝ち！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
-      dly('win'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
+      dly('win'); if (solo > 1) stc('solo'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
     } else {
       burst(spots[win].x, 6, fight);
       const had = S.streak; S.streak = 0; S.mult = Math.max(1, Math.round((1 + (S.mult - 1) * Math.min(0.95, uv('keep') + pk('keep', 0))) * 10) / 10);
@@ -2647,7 +2649,7 @@ function chestFountain(d, amount) {
     fxAdd(tier, new THREE.Vector3(d.x + (Math.random() - .5) * .15, y, d.z), new THREE.Vector3(Math.cos(a) * sp, 2.6 + Math.random() * 1.6, Math.sin(a) * sp * 0.6 + 0.2), paper ? 2.4 : 1.5); }
 }
 function chestOpen3(d) {
-  d.st = 'open'; d.t = 0; const rw = chestReward(d.r).give, i = S.chests.indexOf(d.r0); if (i >= 0) S.chests.splice(i, 1); else S.chests.shift();
+  d.st = 'open'; d.t = 0; stc('chest'); const rw = chestReward(d.r).give, i = S.chests.indexOf(d.r0); if (i >= 0) S.chests.splice(i, 1); else S.chests.shift();
   if (rw.tix) S.tix.win = (S.tix.win || 0) + rw.tix;
   if (rw.dz) S.dz.own[rw.dz.k] = 1;
   if (rw.hs) S.hs.own[rw.hs.k] = 1;
@@ -2698,14 +2700,16 @@ function dlyRoll() {
   S.dly = {d: DAY(), list: out, all: false}; msBadge();
 }
 function dly(k, v = 1) {
+  if (k !== 'streak' && k !== 'round') stc(k, v);
   if (!S.dly || !msOpen()) return; let done = false;
   for (const m of S.dly.list) { if (m.k !== k || m.got || m.n >= m.g) continue; const d = MS.find(x => x.k === k); m.n = d.top ? Math.max(m.n, v) : m.n + v; if (m.n >= m.g) done = true; }
   if (done) { banner('ミッション達成！', 'mi'); setTimeout(() => sfx('mi'), 300); }
-  msBadge(); if (openSheet === 'missions') renderMs();
+  msBadge(); if (openSheet === 'missions' && msView === 'day') renderMs();
 }
 function msBadge() {
   const L = S.dly ? S.dly.list : [], n = L.filter(m => !m.got && m.n >= m.g).length + (L.length && L.every(m => m.got) && !S.dly.all ? 1 : 0);
-  const b = $('msBadge'); b.textContent = n; b.classList.toggle('on', n > 0 && msOpen());
+  const a = achOn ? achReady() : 0, b = $('msBadge'); b.textContent = n + a; b.classList.toggle('on', n + a > 0 && msOpen());
+  const t = document.querySelector('#msTabs [data-mt="ach"]'); if (t) t.classList.toggle('new', a > 0 && msView !== 'ach');
 }
 const ci = r => `<i class="ci r${r}"></i>`;
 function renderMs() {
@@ -2723,11 +2727,103 @@ function renderMs() {
 $('msList').addEventListener('click', e => {
   const b = e.target.closest('button[data-mi]'); if (!b || b.disabled) return; const i = b.dataset.mi;
   if (i === 'all') { if (S.dly.all || !S.dly.list.every(m => m.got)) return; S.dly.all = true; chestAdd(2); }
-  else { const m = S.dly.list[+i]; if (!m || m.got || m.n < m.g) return; m.got = true; chestAdd(1); }
+  else { const m = S.dly.list[+i]; if (!m || m.got || m.n < m.g) return; m.got = true; chestAdd(1); stc('ms'); }
   sfx('buy'); buzz('win'); save(); msBadge(); sheet(null); pumpT = -0.35;
 });
 function msTab() { const b = $('missionBtn'), o = msOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'ミッション' : 'ミッション（まだ開いていません）'); msBadge(); }
-$('missionBtn').addEventListener('click', () => { sfx('tap'); if (!msOpen()) { toast('ミッションはまだ開いていません'); return; } renderMs(); sheet('missions'); });
+$('missionBtn').addEventListener('click', () => { sfx('tap'); if (!msOpen()) { toast('ミッションはまだ開いていません'); return; } msRender(); sheet('missions'); });
+// ================= 実績と図鑑（ミッションの画面にタブで並べる） =================
+// 生涯の数：S.st。実績は1つ4段。段に届いたら受け取り、宝箱がもらえる（4段目ほど良い箱）。まだ縁のないものは「？？？」
+function stc(k, v = 1) { S.st[k] = (S.st[k] || 0) + v; if (achOn && ACH_K.has(k) && openSheet === 'missions' && msView === 'ach') renderAch(); }
+const dzAllN = () => DZ_TABS.filter(t => DZ[t[0]] && t[0] !== 'pose' && t[0] !== 'size' && t[0] !== 'ui').reduce((n, t) => n + DZ[t[0]].length, 0);
+const ACH = [
+  {k: 'round', name: 'じゃんけん', u: '回', g: [100, 1000, 1e4, 1e5], v: () => S.rounds},
+  {k: 'win', name: '当てた数', u: '回', g: [50, 500, 5000, 5e4], v: () => S.st.win || 0},
+  {k: 'best', name: '最高の連勝', u: '連勝', g: [10, 25, 50, 100], v: () => S.best || 0},
+  {k: 'aiko', name: 'あいこ', u: '回', g: [20, 200, 2000, 2e4], v: () => S.st.aiko || 0},
+  {k: 'buy', name: '強化を買う', u: '回', g: [20, 200, 1000, 3000], v: () => S.st.buy || 0},
+  {k: 'peak', name: 'いちばん持っていた額', u: 'J', g: [1e8, 1e12, 1e16, 1e20], v: () => S.st.peak || 0},
+  {k: 'zukan', name: '図鑑', u: '%', g: [25, 50, 75, 100], v: () => Math.floor(zkCount().p * 100)},
+  {k: 'crit', name: '大当たり', u: '回', g: [5, 50, 500, 5000], v: () => S.st.crit || 0, need: () => lv('crit') > 0 || S.st.crit},
+  {k: 'fever', name: 'フィーバー', u: '回', g: [3, 30, 300, 3000], v: () => S.st.fever || 0, need: () => S.st.fever},
+  {k: 'ev', name: '出来事に出会う', u: '回', g: [5, 50, 500, 5000], v: () => S.st.ev || 0, need: () => S.st.ev},
+  {k: 'ms', name: 'ミッション達成', u: '回', g: [10, 50, 200, 1000], v: () => S.st.ms || 0, need: () => S.st.ms},
+  {k: 'chest', name: '宝箱を開ける', u: '個', g: [10, 100, 500, 2000], v: () => S.st.chest || 0, need: () => S.st.chest},
+  {k: 'dz', name: 'デザインを集める', u: '個', g: [10, 25, 40, dzAllN()], v: () => dzOwnN(), need: () => S.dz.open},
+  {k: 'quest', name: 'クエストを進める', u: '面', g: [10, 40, 80, 120], v: () => S.q.clear || 0, need: () => questOpen()},
+  {k: 'hero', name: '勇者のレベル', u: '', g: [10, 50, 100, 200], v: () => Q ? Q.total() : 0, need: () => questOpen(), pre: 'Lv'},
+  {k: 'ura', name: '裏ショップを集める', u: '個', g: [30, 100, 200, 300], v: () => uraCount(), need: () => uraOpen()},
+  {k: 'ufo', name: 'UFOキャッチャーで取る', u: '個', g: [5, 30, 100, 500], v: () => S.st.ufo || 0, need: () => ul('ufo')},
+  {k: 'tw', name: '札束タワーを積む', u: 'だん', g: [5, 10, 15, 20], v: () => S.st.tw || 0, need: () => ul('tower')},
+  {k: 'solo', name: '3人でひとり勝ち', u: '回', g: [10, 100, 1000, 1e4], v: () => S.st.solo || 0, need: () => S.trio},
+  {k: 'star', name: '転生の★', u: '', g: [1, 10, 30, 100], v: () => S.star || 0, need: () => S.rebirths || allClear(), pre: '★'},
+];
+const ACH_K = new Set(ACH.map(a => a.k)); achOn = true;
+// 称号：集めた★の数で変わる（全部で80）
+const TITLES = [[0, 'じゃんけん見習い'], [5, 'ふつうのじゃんけん好き'], [12, 'じゃんけん名人'], [22, 'じゃんけん屋'], [34, 'じゃんけん社長'], [46, 'じゃんけん大富豪'], [58, 'じゃんけん仙人'], [70, 'じゃんけんの王'], [80, 'じゃんけんの神']];
+const achLv = a => { const v = a.v(); let n = 0; while (n < 4 && v >= a.g[n]) n++; return n; };
+const achGot = a => S.ach[a.k] || 0;
+const achShow = a => devOn || !a.need || !!a.need() || achGot(a) > 0;
+const achReady = () => { if (!msOpen()) return 0; let n = 0; for (const a of ACH) if (achShow(a) && achLv(a) > achGot(a)) n++; return n; };
+const achStars = () => ACH.reduce((s, a) => s + achGot(a), 0);
+const achFmt = (a, v) => (a.pre || '') + (a.u === 'J' ? fmt(v) + 'J' : fmt(v) + a.u);
+function renderAch() {
+  const st = achStars(), ti = TITLES.filter(t => st >= t[0]).pop(), nx = TITLES.find(t => t[0] > st);
+  let h = `<div class="achtop"><span>称号</span><b>${ti[1]}</b><span>★${st}/${ACH.length * 4}</span></div>`;
+  if (nx) h += `<div class="zkpct"><u style="width:${(st - ti[0]) / (nx[0] - ti[0]) * 100}%"></u></div>`;
+  h += ACH.map((a, i) => {
+    if (!achShow(a)) return `<div class="row ms hid"><div><h3>${ci(0)}？？？</h3><p>？？？</p></div><button class="buy max" disabled>？</button></div>`;
+    const got = achGot(a), lvN = achLv(a), v = a.v(), ok = lvN > got, nxt = Math.min(3, got), goal = a.g[nxt], p = got >= 4 ? 1 : Math.min(1, v / goal);
+    const stars = `<span class="stars">${'★'.repeat(got)}<i>${'★'.repeat(4 - got)}</i></span>`;
+    return `<div class="row ms${got >= 4 ? ' got' : ok ? ' ok' : ''}"><div><h3>${ci(Math.min(3, got))}${a.name}${stars}</h3><p>${got >= 4 ? achFmt(a, v) : `${achFmt(a, Math.min(v, goal))} / ${achFmt(a, goal)}`}</p><div class="pg"><u style="width:${p * 100}%"></u></div></div>` +
+      (got >= 4 ? '<button class="buy max" disabled>済み</button>' : `<button class="buy claim" data-ach="${i}" ${ok ? '' : 'disabled'}>受け取る</button>`) + '</div>';
+  }).join('');
+  $('msList').innerHTML = h;
+}
+function achCheck() { msBadge(); }
+function achClaim(i) {
+  const a = ACH[i]; if (!a || !achShow(a)) return; const got = achGot(a); if (achLv(a) <= got) return;
+  S.ach[a.k] = got + 1; chestAdd([1, 1, 2, 3][got]); sfx('buy'); buzz('win');
+  const st = achStars(), t = TITLES.find(t => t[0] === st); if (t) { banner('称号「' + t[1] + '」', 'mi'); setTimeout(() => sfx('jp'), 200); talk(S.pick || 'jan', 'big', 2); }
+  save(); msBadge(); renderAch();
+}
+// ---- 図鑑：倒した相手・見たお金の姿・持っているキャラと手とデザイン ----
+const dzOwnN = () => DZ_TABS.filter(t => DZ[t[0]] && t[0] !== 'pose' && t[0] !== 'size' && t[0] !== 'ui').reduce((n, t) => n + DZ[t[0]].filter(it => S.dz.own[it.k]).length, 0);
+const ZK_MONEY = () => [...TIERS.map((t, i) => ({name: t.name, at: i ? t.v * 3 : 0, k: 't' + i})), ...BIG.map((b, i) => ({name: b.name, at: b.v, k: 'b' + i, big: 1}))];
+const ZK_DZ = [['char', 'キャラ'], ['stage', '場所'], ['coin', 'コイン'], ['orn', '置物'], ['glove', '手袋'], ['cos', '衣装']];
+function zkCount() {
+  let n = 0, all = 0;
+  if (Q) { const cl = Q.cleared(); for (const c of Q.foes()) for (const f of c.list) { all++; if (f.n < cl) n++; } }
+  for (const m of ZK_MONEY()) { all++; if ((S.st.peak || 0) >= m.at) n++; }
+  for (const [k] of ZK_DZ) for (const it of DZ[k] || []) { all++; if (S.dz.own[it.k]) n++; }
+  for (const it of HSTY) { all++; if (it.k === 'base' || S.hs.own[it.k]) n++; }
+  return {n, all, p: all ? n / all : 0};
+}
+const zkTile = (on, img, name, cls = '') => `<div class="zk${on ? '' : ' no'}${cls}">${on ? img : '<i>？</i>'}<span>${on ? name : '？？？'}</span></div>`;
+const zkSw = sw => `<i style="background:${sw}"></i>`;
+const hexC = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
+function zkSec(title, tiles, n, all) { return `<div class="zksec">${title}<span>${n}/${all}</span></div><div class="zkgrid">${tiles}</div>`; }
+function renderZk() {
+  const c = zkCount(); let h = `<div class="achtop"><span>図鑑</span><b>${Math.floor(c.p * 100)}%</b><span>${c.n}/${c.all}</span></div><div class="zkpct"><u style="width:${c.p * 100}%"></u></div>`;
+  if (Q && questOpen()) { const cl = Q.cleared(), F = Q.foes(); let t = '', n = 0, all = 0;
+    F.forEach((ch, i) => { const reach = devOn || i * 10 <= cl; all += ch.list.length; if (!reach) return;
+      t += `</div><div class="zkch">${i + 1}章 ${ch.name}</div><div class="zkgrid">` + ch.list.map(f => { const on = f.n < cl; if (on) n++; return zkTile(on, on ? `<img alt="" src="${Q.foeImg(f.foe)}">` : '', f.name, f.boss ? ' boss' : ''); }).join(''); });
+    h += `<div class="zksec">クエストの相手<span>${n}/${all}</span></div><div class="zkgrid">${t}</div>`;
+  } else h += `<div class="zksec">？？？<span></span></div>`;
+  { const L = ZK_MONEY(), pk = S.st.peak || 0; let n = 0; h += zkSec('お金のすがた', L.map(m => { const on = pk >= m.at; if (on) n++; return zkTile(on, `<i style="background:${m.big ? 'radial-gradient(#fff6c8,#ffc83a 60%,#8a5a00)' : 'linear-gradient(#ffe27a,#c8901a)'};color:#5a3a00">${m.big ? '金' : '¥'}</i>`, m.name); }).join(''), n, L.length); }
+  if (S.dz.open || devOn) for (const [k, ttl] of ZK_DZ) { const L = DZ[k] || []; let n = 0; h += zkSec(ttl, L.map(it => { const on = !!S.dz.own[it.k]; if (on) n++; return zkTile(on, zkSw(it.sw || hexC(it.c ?? it.t ?? 0xffffff)), it.name); }).join(''), n, L.length); }
+  else h += `<div class="zksec">？？？<span></span></div>`;
+  if (uraOpen()) { let n = 0; h += zkSec('手', HSTY.map(it => { const on = it.k === 'base' || !!S.hs.own[it.k]; if (on) n++; return zkTile(on, zkSw(it.sw), it.name); }).join(''), n, HSTY.length); }
+  else h += `<div class="zksec">？？？<span></span></div>`;
+  $('msList').innerHTML = h;
+}
+function msRender() {
+  document.querySelectorAll('#msTabs button').forEach(b => { const on = b.dataset.mt === msView; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  if (msView === 'ach') renderAch(); else if (msView === 'zk') renderZk(); else renderMs(); msBadge();
+}
+$('msTabs').addEventListener('click', e => { const b = e.target.closest('button[data-mt]'); if (!b || b.dataset.mt === msView) return; msView = b.dataset.mt; sfx('tap'); msRender(); $('msList').scrollTop = 0; });
+$('msList').addEventListener('click', e => { const b = e.target.closest('button[data-ach]'); if (!b || b.disabled) return; achClaim(+b.dataset.ach); });
+
 // ---- はじめての大台 ----
 const MSL = [[1e4, '1万'], [1e8, '1億'], [1e12, '1兆'], [1e16, '1京'], [1e20, '1垓']];
 function msCheck() {

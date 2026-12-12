@@ -1,4 +1,4 @@
-// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.25.1
+// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.26.0
 // game.js から api を受け取って動く。全120ステージ＝12章×10。いま遊べるのは第1章「いえ」から第6章「日本制覇・東」まで
 const $ = id => document.getElementById(id);
 const HANDS = ['rock', 'scissors', 'paper'];
@@ -4357,6 +4357,7 @@ export const QDEF = () => ({clear: 0, lv: 0, items: {}, seen: {}});
 
 // ================= 本体 =================
 export function questInit(api) {
+  const foeImgC = {};
   const Q = () => api.S.q;
   const tot = () => api.lv('hero') + Q().lv;
   const maxHp = () => 12 + tot() * 3, atk = () => 3 + tot();
@@ -4705,6 +4706,10 @@ export function questInit(api) {
     pipOn: () => open && !pip.hidden,
     isOpen: () => open,
     total: tot,
+    // 図鑑用：章ごとの相手。絵は倒した相手だけ作る（作った絵はしまっておく）
+    foes: () => CHAPTERS.map((c, ci) => ({name: c.name, list: (c.stages || []).map((s, i) => ({n: ci * STAGES_PER + i, name: s.name, foe: s.foe, boss: !!s.boss}))})),
+    foeImg: k => (foeImgC[k] ||= spriteURL(k, 3)),
+    cleared: () => Q().clear,
     frame(dt, src) {
       if (!open) return;
       if (typing) { typeT += dt; const n = Math.min(full.length, Math.floor(typeT / 0.035)); if (n !== shownN) { shownN = n; $('qSay').textContent = full.slice(0, n); } if (n >= full.length) { typing = 0; $('qTalk').classList.add('ready'); } }
