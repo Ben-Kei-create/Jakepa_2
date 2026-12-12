@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.27.0
+// ジャン・マネー 試作 v0.27.1
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -22,12 +22,28 @@ const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', o
 let hadSave = false;
 // ジャーマネの最大は9999垓。それより上は増えない
 const MAX_J = 9999e20;
-let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; if (!s.lv100) o.lv100 = 0; if (!s.spd100) o.spd100 = 0; /* 前の保存は段の置きかえをする */ o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
+// セーブの読み込み：localStorage、その控え、アプリ（iOS）が持っているファイルの中から、こわれていない一番新しいものを使う。
+// アップデートで localStorage が消えても、アプリのファイルから戻る。形が変わったら SAVE_VER を上げて migrate に足す
+const SAVE_VER = 2;
+function loadRaw() {
+  const c = [];
+  for (const k of [KEY, KEY + '.bak']) { try { const o = JSON.parse(localStorage.getItem(k)); if (o && typeof o === 'object') c.push(o); } catch (e) {} }
+  try { if (typeof globalThis.__nativeSave === 'string') { const o = JSON.parse(globalThis.__nativeSave); if (o && typeof o === 'object') c.push(o); } } catch (e) {}
+  return c.reduce((a, o) => (!a || (o.last || 0) > (a.last || 0)) ? o : a, null);
+}
+function migrate(o) { const v = o.ver || 1; /* v1→v2：形は同じ。ここから先の変更はここに足す */ o.ver = SAVE_VER; return o; }
+let S = (() => { try { const s = loadRaw(); if (s) { migrate(s); hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; if (!s.lv100) o.lv100 = 0; if (!s.spd100) o.spd100 = 0; /* 前の保存は段の置きかえをする */ o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
 const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1', font: 'fBase', pose: {jan: {dx: 0, dz: 0, ry: 0}, mane: {dx: 0, dz: 0, ry: 0}}});
 S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own, fBase: 1}; if (S.handsUI === false) S.dz.own.uiHands = 1; /* 前の版で札を消していた人は、そのまま消せる */ S.dz.orn = {...S.dz.orn}; S.dz.pose = {jan: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.jan || {})}, mane: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.mane || {})}};
 S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own}; S.taka = {...(S.taka || {})}; S.st = {...(S.st || {})}; S.ach = {...(S.ach || {})}; S.st.peak = Math.max(S.st.peak || 0, S.money || 0, S.runMax || 0); if (S.ura && S.ura.slot) { S.ura = {...S.ura, tower: 1}; delete S.ura.slot; }
 if (!(S.money <= MAX_J)) S.money = Number.isFinite(S.money) ? MAX_J : 0;
-function save() { S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+let bakT = 0;
+function save() {
+  S.last = Date.now(); S.ver = SAVE_VER; let j;
+  try { j = JSON.stringify(S); } catch (e) { return; }
+  try { localStorage.setItem(KEY, j); if (S.last - bakT > 60e3) { bakT = S.last; localStorage.setItem(KEY + '.bak', j); } } catch (e) {}
+  try { globalThis.webkit?.messageHandlers?.save?.postMessage(j); } catch (e) {} // iOS：アプリのファイルにも写す
+}
 // 閉じる（裏へ回す）ときに時刻を残し、戻ってきたら必ず「留守の間」の受け取り画面を出す
 addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (typeof welcomeBack === 'function' && started) welcomeBack(); });
 addEventListener('pagehide', save);
@@ -1027,7 +1043,7 @@ function renderShop() {
   if (shopTab === 'ura') return renderUra();
   const h = have();
   // 解放ずみ＋その下に鍵付きを10個
-  $('shopList').innerHTML = starRow() + trioRow() + payRows() + UP.map((u, i) => {
+  $('shopList').innerHTML = starRow() + trioRow() + UP.map((u, i) => {
     const l = lv(u.k);
     if (i >= S.open) {
       const top = i === S.open, p = unlockPrice(i);
@@ -1081,7 +1097,6 @@ function useTix(k) {
 $('tabMain').addEventListener('click', () => { if (shopTab === 'main') return; shopTab = 'main'; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('tabUra').addEventListener('click', () => { if (!uraOpen()) { sfx('tap'); toast('まだ開いていません'); return; } if (shopTab === 'ura') return; shopTab = 'ura'; if (S.uraNew) { S.uraNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('shopList').addEventListener('click', e => {
-  const ip = e.target.closest('[data-iap]'); if (ip) { if (!ip.disabled) { sfx('tap'); iap(ip.dataset.iap); } return; }
   const ut = e.target.closest('[data-ut]'); if (ut) { if (uraTab !== ut.dataset.ut) { uraTab = ut.dataset.ut; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; } return; }
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.tg) { const k = b.dataset.tg; if (k === 'skip') S.skipOff = !S.skipOff; else S.slowOff = !S.slowOff; sfx('tap'); save(); renderShop(); return; }
@@ -1271,12 +1286,6 @@ globalThis.__iapPrice = (kind, p) => { if (typeof p !== 'string' || p.length >= 
 function packOwn() { if (!S.packPaid) return; S.dz.own.maneki = 1; if (S.dz.orn.maneki === undefined) S.dz.orn.maneki = true; }
 function packGift() { packOwn(); applyDesign(); if (S.dz.orn.maneki) clearOrnSpot(); }
 // ショップの上に出す、お金で買う2つ（はじめの30回は出さない。買ったら消える）
-function payRows() {
-  if (S.rounds < 30 && !devOn) return ''; let h = '';
-  if (!S.x2Paid) h += `<div class="row pay"><div><h3>ずっと2倍<span>買い切り</span></h3><p>稼ぎがいつでも×2</p></div><button class="buy" data-iap="x2" aria-label="ずっと2倍を${iapPrice.x2}で買う">${iapPrice.x2}</button></div>`;
-  if (!S.packPaid) h += `<div class="row pay"><div><h3>最初のパック<span>1回だけ</span></h3><p>24時間×2と招き猫</p></div><button class="buy" data-iap="pack" aria-label="最初のパックを${iapPrice.pack}で買う">${iapPrice.pack}</button></div>`;
-  return h;
-}
 globalThis.__noAdsPrice = p => { if (typeof p === 'string' && p.length < 20) { noAdsPrice = p; adSetUi(); } };
 globalThis.__iapNone = () => toast('復元できる購入はありません');
 globalThis.webkit?.messageHandlers?.iap?.postMessage({kind: 'check'}); // 起動時：値段と、買ってあるかをアプリにたずねる

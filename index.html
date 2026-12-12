@@ -222,7 +222,6 @@ body.noTend .tendrow,body.noMults #multChip,body.noMults #streak,body.noRank #ra
 #dzTabs button{padding:0 9px;font-size:16px}
 #dzTabs{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 .row.quest{box-shadow:inset 0 0 0 2px rgba(255,210,63,.55)}
-.row.pay{box-shadow:inset 0 0 0 2px rgba(255,210,63,.75);background:linear-gradient(90deg,rgba(255,210,63,.16),rgba(255,122,176,.12))}.row.pay h3 span{color:#ffb8d0}
 .row.star{box-shadow:inset 0 0 0 2px rgba(190,140,255,.7);background:linear-gradient(90deg,rgba(120,70,220,.22),rgba(255,210,63,.12))}
 .qfly{position:fixed;z-index:30;opacity:0;pointer-events:none;white-space:nowrap;font:400 20px/1 "DotGothic16",monospace;color:var(--gold);text-shadow:2px 2px 0 #7a1a2a,0 0 12px rgba(255,210,63,.8)}
 .bar .tab.earn{animation:qearn .6s ease-out}
@@ -240,6 +239,8 @@ body.noTend .tendrow,body.noMults #multChip,body.noMults #streak,body.noRank #ra
 .set.dev .devh{margin:2px 4px 6px;color:#ffb057;font-size:12px;letter-spacing:.1em}
 .set button[hidden]{display:none}
 .set button{min-height:52px;text-align:left;padding:0 16px;display:flex;justify-content:space-between;align-items:center}
+.set .setsec{margin:10px 6px 0;font-size:12px;letter-spacing:.12em;color:#ffd76a;opacity:.85}
+.set .setsec:empty{margin:6px 0 0}
 .set button.danger{color:#ff9aa0}
 .set button.danger.arm{background:#7a1a22;color:#fff}
 
@@ -651,14 +652,16 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
     <button id="callBtn">掛け声の文字<span id="callState">表示</span></button>
     <button id="pipBtn">クエスト中のワイプ<span id="pipState">表示</span></button>
     <button id="adDayBtn">1日広告なし<span id="adDayState">▶</span></button>
-    <button id="noAdsBtn">常に広告なし<span id="noAdsState">300円</span></button>
-    <button id="x2Btn">ずっと2倍<span id="x2State">360円</span></button>
-    <button id="packBtn">最初のパック<span id="packState">120円</span></button>
-    <button id="restoreBtn">購入を復元<span>›</span></button>
     <button id="handsBtn" hidden>手の札<span id="handsState">表示</span></button>
     <button id="tendBtn" hidden>出し方の札<span>表示</span></button>
     <button id="multsBtn" hidden>連勝の札<span>表示</span></button>
     <button id="rankBtn" hidden>ランクのバー<span>表示</span></button>
+    <div class="setsec">課金</div>
+    <button id="noAdsBtn">常に広告なし<span id="noAdsState">300円</span></button>
+    <button id="x2Btn">ずっと2倍<span id="x2State">360円</span></button>
+    <button id="packBtn">最初のパック<span id="packState">120円</span></button>
+    <button id="restoreBtn">購入を復元<span>›</span></button>
+    <div class="setsec"></div>
     <button id="tutBtn">遊び方のヒントをもう一度<span>›</span></button>
     <button class="danger" id="wipeBtn">データを消して最初から<span id="wipeState"></span></button>
   </div>

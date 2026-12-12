@@ -15,6 +15,10 @@ struct GameView: UIViewRepresentable {
         let ads = AdBridge()                    // 広告と「広告なし」の購入の入口（下）
         config.userContentController.add(ads, name: "ads")
         config.userContentController.add(ads, name: "iap")
+        // セーブはアプリ自身のファイルにも写す（下の SaveStore）。WebView の localStorage だけだと、
+        // アップデートや端末の空き容量しだいで消えることがあるため。起動時はファイルの分をゲームに渡す
+        config.userContentController.add(SaveStore.shared, name: "save")
+        config.userContentController.addUserScript(SaveStore.shared.bootScript())
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -32,6 +36,77 @@ struct GameView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+// ── セーブの控え ──
+// ゲームが save() するたびに同じ中身を受け取り、Application Support/JanMoney/save.json に書く（前の分は save.bak）。
+// 起動時は globalThis.__nativeSave に入れて渡し、ゲームは localStorage と比べて新しい方を使う。
+// アプリをアップデートしてもこのフォルダは残る（消えるのはアプリを削除したときだけ）。
+// iCloud にも控えたいときは useICloud を true にし、Xcode で iCloud（Key-value storage）を足す。
+final class SaveStore: NSObject, WKScriptMessageHandler {
+    static let shared = SaveStore()
+    static let useICloud = false
+    private let dir: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let d = base.appendingPathComponent("JanMoney", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+    private var file: URL { dir.appendingPathComponent("save.json") }
+    private var bak: URL { dir.appendingPathComponent("save.bak") }
+    private var pending: String?
+    private var work: DispatchWorkItem?
+    private let q = DispatchQueue(label: "janmoney.save")
+
+    override init() {
+        super.init()
+        // 閉じる・裏に回るときは待たずに書く
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.flush() }
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in self?.flush() }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let s = message.body as? String, s.count < 4_000_000, s.hasPrefix("{") else { return }
+        q.async {
+            self.pending = s
+            self.work?.cancel()
+            let w = DispatchWorkItem { [weak self] in self?.write() }
+            self.work = w
+            self.q.asyncAfter(deadline: .now() + 0.5, execute: w)   // 続けて来ても0.5秒に1回だけ書く
+        }
+    }
+
+    func flush() { q.sync { self.work?.cancel(); self.write() } }
+
+    private func write() {
+        guard let s = pending, let data = s.data(using: .utf8) else { return }
+        pending = nil
+        let fm = FileManager.default
+        if fm.fileExists(atPath: file.path) { try? fm.removeItem(at: bak); try? fm.copyItem(at: file, to: bak) }
+        try? data.write(to: file, options: .atomic)
+        if SaveStore.useICloud && data.count < 900_000 { NSUbiquitousKeyValueStore.default.set(s, forKey: "save") }
+    }
+
+    private func read() -> String? {
+        var best: String? = nil, bestLast = -1.0
+        var list: [String] = []
+        for u in [file, bak] { if let d = try? Data(contentsOf: u), let s = String(data: d, encoding: .utf8) { list.append(s) } }
+        if SaveStore.useICloud, let s = NSUbiquitousKeyValueStore.default.string(forKey: "save") { list.append(s) }
+        for s in list {   // こわれていない中で、いちばん新しいもの
+            guard let d = s.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
+            let last = (o["last"] as? NSNumber)?.doubleValue ?? 0
+            if last > bestLast { best = s; bestLast = last }
+        }
+        return best
+    }
+
+    func bootScript() -> WKUserScript {
+        var src = "globalThis.__nativeSaveOk = true;"
+        if let s = read(), let lit = try? JSONSerialization.data(withJSONObject: [s]), let arr = String(data: lit, encoding: .utf8) {
+            src += "globalThis.__nativeSave = (\(arr))[0];"
+        }
+        return WKUserScript(source: src, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    }
 }
 
 final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
