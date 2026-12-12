@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.24.0
+// ジャン・マネー 試作 v0.25.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -103,6 +103,10 @@ const URA = [
   {k: 'twin', name: '両手', hint: '両手で出す。賞金', max: 1, show: v => v ? '×2' : '×1', price: () => 3e9, ch: 2},
   {k: 'robo', name: 'ロボットの手', hint: 'さらに賞金', max: 1, show: v => v ? '×3' : '×1', price: () => 5e11, need: 'twin', ch: 5},
   {k: 'auto', name: '自動購入', hint: 'ショップの強化を自動で買う', max: 1, show: v => v ? autoLine() : 'なし', price: () => 2e9, ch: 3},
+  {k: 'skip', name: '演出の短縮', hint: '帯や決着の間を短くする', max: 1, show: v => v ? 'あり' : 'なし', price: () => 8e8, ch: 2, tg: 1},
+  {k: 'slow', name: 'ゆったり最速', hint: 'ゆっくり動いて、稼ぎは今の速さのまま', max: 1, show: v => v ? 'あり' : 'なし', price: () => 1e15, ch: 6, tg: 1, lockF: () => !devOn && lv('speed') < 100, lockT: 'じゃんけんの速さLv100で'},
+  {k: 'ufo', name: 'UFOキャッチャー', hint: '札束や金をつかんで取る', max: 1, show: v => v ? 'あり' : 'なし', price: () => 3e8, ch: 2, tab: 'asobi'},
+  {k: 'slot', name: 'スロット', hint: '3つそろえる', max: 1, show: v => v ? 'あり' : 'なし', price: () => 4e10, ch: 4, tab: 'asobi'},
 ];
 // ---- 自動購入：デザインで買った物の数で強くなる（速さ・使う額・買う物の広さ） ----
 // 段：0個〜／3個〜で鍵も開ける／7個〜で裏ショップの拡張も買う（自動拡張）／12個〜で強化を1回に2つ／18個〜でさらに速い
@@ -130,6 +134,10 @@ const chDone = () => Math.floor((S.q.clear || 0) / 10);
 const chLock = it => !devOn && (it.ch || 0) > chDone();
 const chRow = (it, tag) => `<div class="row locked"${tag}><div><h3>？？？</h3><p>第${it.ch}章クリアで</p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
 const handMul = () => (ul('twin') ? 2 : 1) * (ul('robo') ? 3 : 1);
+const fxFast = () => !!ul('skip') && !S.skipOff;
+const slowOn = () => !!ul('slow') && !S.slowOff && (devOn || lv('speed') >= 100);
+const rk = () => slowOn() ? U('speed').val(0) : uv('speed'); // じゃんけんの動きの速さ（ゆったり最速なら最初の速さ）
+const slowMul = () => slowOn() ? 0.92 * U('speed').val(0) / uv('speed') : 1; // ゆったりでも稼ぎは今の速さのまま
 // ---- お宝：10種類×素材。上から順に1つずつ買う。章クリアと★で並ぶ（URA6＋TIX2＋手18＋お宝274＝300） ----
 const TK_MAT = ['木', '竹', '石', '土', '鉄', '銅', '真鍮', '銀', '金', '白金', '翡翠', '琥珀', '珊瑚', '真珠', '瑠璃', '水晶', '紅玉', '蒼玉', '翠玉', '金剛石', '月光', '星屑', '太陽', '虹', '雷', '龍', '神', '無限'];
 const xs = v => '×' + (Math.round(v * 100) / 100);
@@ -142,8 +150,8 @@ const TAKA = [
   {k: 'bous', noun: '帽子', hint: '勇者の稼ぎ', n: 28, ch: 5, eff: n => 1.06 ** n, show: xs},
   {k: 'suzu', noun: '鈴', hint: 'できごと', n: 27, ch: 6, eff: n => 1.08 ** n, show: xs},
   {k: 'rasi', noun: '羅針盤', hint: '大当たり', n: 27, ch: 7, eff: n => 0.002 * n, show: v => '+' + Math.round(v * 1000) / 10 + '%'},
-  {k: 'neko', noun: '招き猫', hint: '連勝倍率の上限', n: 26, ch: 8, eff: n => n, show: v => '+' + v},
-  {k: 'ougi', noun: '扇', hint: '倍率の持ち越し', n: 26, ch: 9, eff: n => 0.004 * n, show: v => '+' + Math.round(v * 1000) / 10 + '%'},
+  {k: 'neko', noun: '招き猫', hint: '連勝倍率の上限', n: 24, ch: 8, eff: n => n, show: v => '+' + v},
+  {k: 'ougi', noun: '扇', hint: '倍率の持ち越し', n: 24, ch: 9, eff: n => 0.004 * n, show: v => '+' + Math.round(v * 1000) / 10 + '%'},
 ];
 const TK_ST = [1, 5, 20, 100]; // 最後の4つは★で並ぶ
 TAKA.forEach((f, fi) => { const m = f.n - TK_ST.length, cnt = {};
@@ -175,6 +183,151 @@ function takaRows(h) {
 function takaBuy(k) { const f = TAKA.find(x => x.k === k), it = f && tkNext(f); if (!it || tkLock(it) || have() < it.p) return false;
   S.money -= it.p; S.taka[k] = tkN(k) + 1; spend(it.p); return it; }
 let uraTab = 'mono';
+// ---- 起動の演出（約3秒、2回目からは半分）。タップで飛ばせる ----
+function intro(l) {
+  const k = reduce ? 0 : (S.introN || 0) ? 0.5 : 1; S.introN = (S.introN || 0) + 1;
+  if (!k) { l.style.opacity = 0; setTimeout(() => l.remove(), 400); return; }
+  const P = Array.from({length: 56}, (_, i) => { const a = i / 56 * Math.PI * 2 + Math.random() * 0.3, r = 120 + Math.random() * 260, kind = i % 4 === 0 ? 'bill' : i % 9 === 0 ? 'bar' : '';
+    return `<i class="ic ${kind}" style="--dx:${Math.round(Math.cos(a) * r)}px;--dy:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 900 - 450)}deg;--d:${(Math.random() * 0.15).toFixed(2)}"></i>`; }).join('');
+  l.className = 'load intro'; l.style.setProperty('--k', k);
+  l.innerHTML = `<div class="irays"></div><div class="iflash"></div>${P}<b class="ij">ジャン</b><b class="im">マネー</b><div class="ilogo"><b>ジャン・マネー</b><small id="iCount">0J</small></div>`;
+  const ts = [], at = (t, f) => ts.push(setTimeout(f, t * k * 1000));
+  at(0.35, () => { sfx('thud'); buzz('tap'); }); at(0.75, () => { sfx('thud'); buzz('tap'); });
+  at(1.2, () => { sfx('jp'); setTimeout(() => sfx('coin'), 120); buzz('big'); });
+  at(1.25, () => { const c = $('iCount'), t0 = performance.now(), dur = 1100 * k;
+    const f = now => { if (!c.isConnected) return; const e = Math.min(1, (now - t0) / dur); c.textContent = fmt(Math.floor(MAX_J * e ** 4)) + 'J'; if (e < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  let gone = false; const out = () => { if (gone) return; gone = true; ts.forEach(clearTimeout); l.classList.add('out'); setTimeout(() => l.remove(), 350); save(); };
+  at(2.7, out); l.addEventListener('pointerdown', () => { unlockAudio(); out(); });
+}
+// ================= 裏ショップのあそび：UFOキャッチャーとスロット =================
+// 遊べる回数は2つで共通。3分ごとに1回たまる（最大3回）。ない時は今の稼ぎの80回分で1回（買って遊ぶと少し損、ただの回は得）
+const MINI_GAP = 180, MINI_MAX = 3;
+const miniSync = () => { const m = S.mini || (S.mini = {n: 1, t: Date.now()}); if (m.n >= MINI_MAX) { m.t = Date.now(); return m; }
+  const add = Math.floor((Date.now() - m.t) / (MINI_GAP * 1000)); if (add > 0) { m.n = Math.min(MINI_MAX, m.n + add); m.t = m.n >= MINI_MAX ? Date.now() : m.t + add * MINI_GAP * 1000; } return m; };
+const miniPrice = () => Math.max(100, perRound() * 80);
+const miniWait = () => { const m = miniSync(); return m.n >= MINI_MAX ? 0 : Math.max(0, Math.ceil((m.t + MINI_GAP * 1000 - Date.now()) / 1000)); };
+const miniInfo = () => URA.some(u => u.tab && ul(u.k)) ? `<div class="sub">あそべる回数<span>${miniSync().n}/${MINI_MAX}</span></div>` : '';
+const UFO_P = {bill: {v: 15, p: 0.8, w: 34, h: 16, n: '札束'}, bag: {v: 30, p: 0.68, w: 28, h: 26, n: 'コイン袋'}, bar: {v: 60, p: 0.56, w: 32, h: 14, n: '金の延べ棒'},
+  gem: {v: 150, p: 0.44, w: 20, h: 20, n: '宝石'}, cat: {v: 500, p: 0.28, w: 30, h: 32, n: '金の招き猫'}};
+const SLOT_S = ['✊', '✌', '🖐', '💰', '7'];
+let mini = null;
+function ufoPile() { const a = [], kinds = ['bill', 'bill', 'bill', 'bag', 'bag', 'bar', 'bar', 'gem', 'cat'];
+  for (let i = 0; i < 16; i++) a.push(ufoItem(kinds[Math.floor(Math.random() * kinds.length)])); return a; }
+function ufoItem(t) { const d = UFO_P[t]; return {t, x: 90 + Math.random() * 190, y: 392 - d.h / 2 - Math.random() * 46, r: (Math.random() - 0.5) * 0.5}; }
+function miniOpen(k) {
+  mini = {k, ph: 'move', x: 100, y: 46, dir: 1, open: 1, held: null, t: 0, msg: '', got: null,
+    pile: k === 'ufo' ? ufoPile() : null, reels: [0, 1, 2].map(() => ({p: Math.random() * 5, v: 0, stop: true})), stopN: 0, fx: []};
+  $('miniTtl').textContent = URA.find(u => u.k === k).name; $('mini').hidden = false; miniUi(); unlockAudio(); sfx('tap');
+  if (!mini.raf) { let last = performance.now(); const f = now => { if (!mini) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; miniStep(dt); miniDraw(); mini.raf = requestAnimationFrame(f); }; mini.raf = requestAnimationFrame(f); }
+}
+function miniClose() { if (!mini) return; cancelAnimationFrame(mini.raf); mini = null; $('mini').hidden = true; save(); hud(); }
+function miniUi() {
+  if (!mini) return; const m = miniSync(), busy = mini.k === 'ufo' ? mini.ph !== 'move' : mini.stopN > 0, w = miniWait();
+  $('miniN').textContent = `あと${m.n}回` + (m.n < MINI_MAX && w ? `・${Math.floor(w / 60)}:${String(w % 60).padStart(2, '0')}` : '');
+  const go = $('miniGo'), spinning = mini.k === 'slot' && mini.stopN > 0;
+  if (spinning) { go.textContent = 'とめる'; go.disabled = false; go.dataset.p = ''; }
+  else if (busy) { go.disabled = true; }
+  else if (m.n > 0) { go.disabled = false; go.textContent = mini.k === 'ufo' ? 'つかむ' : 'まわす'; go.dataset.p = ''; }
+  else { const p = miniPrice(); go.disabled = have() < p; go.textContent = `1回 ${fmt(p)}J`; go.dataset.p = p; }
+  $('miniMsg').textContent = mini.msg;
+}
+function miniPay() { const m = miniSync(); if (m.n > 0) { if (m.n >= MINI_MAX) m.t = Date.now(); m.n--; return true; }
+  const p = miniPrice(); if (have() < p) return false; S.money -= p; spend(p); return true; }
+function miniGo() {
+  if (!mini) return;
+  if (mini.k === 'slot' && mini.stopN > 0) { const r = mini.reels[3 - mini.stopN]; r.stop = true; r.v = 0; r.p = Math.round(r.p); mini.stopN--; sfx('call'); buzz('tap'); if (!mini.stopN) slotEnd(); miniUi(); return; }
+  if (mini.k === 'ufo' ? mini.ph !== 'move' : false) return;
+  if (!miniPay()) return; mini.msg = ''; save(); hud();
+  if (mini.k === 'ufo') { mini.ph = 'down'; sfx('call'); buzz('tap'); }
+  else { mini.reels.forEach((r, i) => { r.stop = false; r.v = 14 + i * 3; }); mini.stopN = 3; sfx('call'); }
+  miniUi();
+}
+function miniWin(v, name, big) {
+  v = Math.max(1, Math.floor(v)); S.money += v; spill(v, 0, S.pick); gainPop(v, true); mini.msg = `${name} +${fmt(v)}J`;
+  mini.fx.push({t: 0, v, big}); sfx('win'); setTimeout(() => sfx('coin'), 200); buzz(big ? 'big' : 'win');
+  if (big) { banner(name + '！', 'big'); sfx('fever'); } save(); hud();
+}
+function miniStep(dt) {
+  mini.fx = mini.fx.filter(f => (f.t += dt) < 1.6);
+  if (mini.k === 'slot') { mini.reels.forEach(r => { if (!r.stop) r.p = (r.p + r.v * dt) % SLOT_S.length; }); mini.t += dt; if (mini.t > 0.5) { mini.t = 0; miniUi(); } return; }
+  const m = mini, sp = 95;
+  if (m.ph === 'move') { m.x += m.dir * sp * dt; if (m.x > 284) { m.x = 284; m.dir = -1; } if (m.x < 90) { m.x = 90; m.dir = 1; } m.t += dt; if (m.t > 0.5) { m.t = 0; miniUi(); } }
+  else if (m.ph === 'down') { // 下にある一番上の品か、床まで
+    const tgt = m.pile.filter(o => Math.abs(o.x - m.x) < UFO_P[o.t].w / 2 + 6).sort((a, b) => (a.y - UFO_P[a.t].h / 2) - (b.y - UFO_P[b.t].h / 2))[0];
+    const floor = tgt ? tgt.y - UFO_P[tgt.t].h / 2 - 8 : 380; m.y += 170 * dt;
+    if (m.y >= floor) { m.y = floor; m.ph = 'grab'; m.t = 0; m.tgt = tgt; }
+  } else if (m.ph === 'grab') { m.t += dt; m.open = Math.max(0, 1 - m.t / 0.35);
+    if (m.t >= 0.4) { const o = m.tgt; m.res = 'miss';
+      if (o) { const d = UFO_P[o.t], off = Math.abs(o.x - m.x) / (d.w / 2 + 6), p = d.p * (1 - 0.55 * off);
+        const r = Math.random(); m.res = r < p ? 'hold' : r < p + (1 - p) * 0.45 ? 'slip' : 'miss';
+        if (m.res !== 'miss') { m.held = o; m.pile.splice(m.pile.indexOf(o), 1); m.slipY = 120 + Math.random() * 140; } }
+      m.ph = 'up'; sfx(m.res === 'miss' ? 'aiko' : 'tap'); }
+  } else if (m.ph === 'up') { m.y -= 130 * dt;
+    if (m.held) { m.held.x = m.x; m.held.y = m.y + 22; if (m.res === 'slip' && m.y < m.slipY) { const o = m.held; m.held = null; m.fall = o; o.vy = 0; m.msg = 'あっ…！'; sfx('lose'); buzz('tap'); } }
+    if (m.y <= 46) { m.y = 46; m.ph = m.held ? 'carry' : 'back'; if (!m.held && m.res === 'miss') m.msg = 'おしい！'; }
+  } else if (m.ph === 'carry') { m.x -= 120 * dt; m.held.x = m.x; m.held.y = m.y + 22; if (m.x <= 38) { m.x = 38; m.ph = 'drop'; m.t = 0; m.open = 1; m.fall2 = m.held; m.held = null; m.fall2.vy = 0; } }
+  else if (m.ph === 'drop') { const o = m.fall2; o.vy += 900 * dt; o.y += o.vy * dt;
+    if (o.y > 430) { const d = UFO_P[o.t]; miniWin(perRound() * d.v, d.n, o.t === 'cat' || o.t === 'gem'); m.pile.push(ufoItem(['bill', 'bill', 'bag', 'bar', 'gem', 'cat'][Math.floor(Math.random() * 6)])); m.fall2 = null; m.ph = 'back'; } }
+  else if (m.ph === 'back') { m.open = 1; m.x += 120 * dt; if (m.x >= 100) { m.x = 100; m.ph = 'move'; miniUi(); } }
+  if (m.fall) { const o = m.fall, d = UFO_P[o.t]; o.vy += 900 * dt; o.y += o.vy * dt; const fl = 392 - d.h / 2 - Math.random() * 4; if (o.y >= fl) { o.y = fl; m.pile.push(o); m.fall = null; } }
+  if (m.ph !== 'grab' && m.ph !== 'drop' && m.ph !== 'carry' && !m.held && m.ph !== 'down') m.open = Math.min(1, m.open + dt * 3);
+}
+function slotEnd() {
+  const r = mini.reels.map(x => SLOT_S[Math.round(x.p) % SLOT_S.length]), pr = perRound(), same = r[0] === r[1] && r[1] === r[2];
+  const hands = ['✊', '✌', '🖐'], pair = r[0] === r[1] || r[1] === r[2] || r[0] === r[2];
+  if (same && r[0] === '7') miniWin(pr * 1000, '777', true);
+  else if (same && r[0] === '💰') miniWin(pr * 300, 'お金そろい', true);
+  else if (same) miniWin(pr * 100, '手そろい', false);
+  else if (hands.every(h => r.includes(h))) miniWin(pr * 40, 'あいこ', false);
+  else if (pair) miniWin(pr * 15, 'ふたつ', false);
+  else { mini.msg = 'はずれ'; sfx('lose'); }
+  save();
+}
+function miniDraw() {
+  const cv = $('miniCv'), g = cv.getContext('2d'), W = 300, H = 440; g.imageSmoothingEnabled = false;
+  g.fillStyle = '#140a2c'; g.fillRect(0, 0, W, H);
+  if (mini.k === 'slot') { slotDraw(g, W, H); fxDraw(g, W); return; }
+  // ケース
+  g.fillStyle = '#2a1650'; g.fillRect(0, 0, W, 30); g.fillStyle = '#ff7ab0'; for (let i = 0; i < 15; i++) { g.fillStyle = i % 2 ? '#ffd23f' : '#ff7ab0'; g.fillRect(i * 20 + 4, 10, 10, 10); }
+  g.fillStyle = 'rgba(140,200,255,.08)'; g.fillRect(0, 30, W, H - 30);
+  g.fillStyle = '#3a1f6e'; g.fillRect(0, 400, W, 40); g.fillStyle = '#1a0d33'; g.fillRect(8, 300, 60, 100); g.fillStyle = '#ffd23f'; g.fillRect(8, 296, 60, 6);
+  g.fillStyle = '#ffd23f'; g.font = '14px DotGothic16, monospace'; g.textAlign = 'center'; g.fillText('とりだし', 38, 420);
+  // 品
+  const all = [...mini.pile, mini.held, mini.fall, mini.fall2].filter(Boolean).sort((a, b) => a.y - b.y); all.forEach(o => itemDraw(g, o));
+  // アーム
+  const m = mini, x = Math.round(m.x), y = Math.round(m.y);
+  g.fillStyle = '#9aa3b8'; g.fillRect(x - 2, 30, 4, y - 30); g.fillStyle = '#c9d2e6'; g.fillRect(x - 12, y - 8, 24, 10); g.fillStyle = '#ffd23f'; g.fillRect(x - 3, y - 6, 6, 6);
+  const a = 6 + m.open * 10; g.strokeStyle = '#c9d2e6'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 8, y); g.lineTo(x - a, y + 14); g.lineTo(x - a + 6, y + 24); g.moveTo(x + 8, y); g.lineTo(x + a, y + 14); g.lineTo(x + a - 6, y + 24); g.stroke();
+  fxDraw(g, W);
+}
+function itemDraw(g, o) {
+  const d = UFO_P[o.t]; g.save(); g.translate(Math.round(o.x), Math.round(o.y)); g.rotate(o.r || 0);
+  if (o.t === 'bill') { g.fillStyle = '#2f8a4e'; g.fillRect(-17, -8, 34, 16); g.fillStyle = '#7fd69a'; g.fillRect(-15, -6, 30, 3); g.fillStyle = '#e8e2c8'; g.fillRect(-4, -8, 8, 16); }
+  else if (o.t === 'bag') { g.fillStyle = '#b8823a'; g.fillRect(-12, -6, 24, 19); g.fillRect(-6, -13, 12, 8); g.fillStyle = '#ffd23f'; g.font = '14px DotGothic16'; g.textAlign = 'center'; g.fillText('¥', 0, 9); }
+  else if (o.t === 'bar') { g.fillStyle = '#c8901a'; g.fillRect(-16, -7, 32, 14); g.fillStyle = '#ffe27a'; g.fillRect(-12, -7, 24, 5); }
+  else if (o.t === 'gem') { g.fillStyle = '#3ad0ff'; g.beginPath(); g.moveTo(0, -10); g.lineTo(10, -2); g.lineTo(0, 10); g.lineTo(-10, -2); g.fill(); g.fillStyle = '#bff4ff'; g.fillRect(-4, -5, 4, 4); }
+  else { g.fillStyle = '#ffc83a'; g.fillRect(-12, -6, 24, 22); g.fillRect(-11, -16, 22, 12); g.fillRect(-11, -20, 5, 5); g.fillRect(6, -20, 5, 5); g.fillStyle = '#7a4300'; g.fillRect(-6, -12, 3, 3); g.fillRect(3, -12, 3, 3); g.fillStyle = '#e8343a'; g.fillRect(-12, -3, 24, 3); g.fillStyle = '#ffe27a'; g.fillRect(12, -14, 4, 12); }
+  g.restore();
+}
+function slotDraw(g, W, H) {
+  g.fillStyle = '#7a1a2a'; g.fillRect(14, 60, W - 28, 240); g.fillStyle = '#ffd23f'; g.fillRect(20, 66, W - 40, 228);
+  g.fillStyle = '#ffd23f'; g.font = '28px DotGothic16, monospace'; g.textAlign = 'center'; g.fillText('ジャンスロ', W / 2, 44);
+  mini.reels.forEach((r, i) => { const x0 = 30 + i * 82; g.save(); g.beginPath(); g.rect(x0, 76, 76, 208); g.clip(); g.fillStyle = '#fff7e6'; g.fillRect(x0, 76, 76, 208);
+    for (let j = -2; j <= 2; j++) { const idx = Math.floor(r.p) + j, fr = r.p - Math.floor(r.p), y = 180 + (j - fr) * 70; const sy = SLOT_S[((idx % 5) + 5) % 5];
+      g.font = sy === '7' ? 'bold 52px DotGothic16, monospace' : '46px sans-serif'; g.fillStyle = sy === '7' ? '#e8343a' : '#2a1650'; g.textBaseline = 'middle'; g.fillText(sy, x0 + 38, y); }
+    g.restore(); });
+  g.fillStyle = 'rgba(232,52,58,.5)'; g.fillRect(24, 178, W - 48, 4);
+  g.fillStyle = '#c9b8ff'; g.font = '14px DotGothic16, monospace'; g.textBaseline = 'alphabetic';
+  [['7 7 7', '×1000'], ['💰💰💰', '×300'], ['同じ手', '×100'], ['✊✌🖐', '×40'], ['ふたつ', '×15']].forEach(([a, b], i) => { g.textAlign = 'left'; g.fillText(a, 50, 330 + i * 20); g.textAlign = 'right'; g.fillText(b, W - 50, 330 + i * 20); });
+}
+function fxDraw(g, W) {
+  mini.fx.forEach(f => { const k = f.t / 1.6, n = f.big ? 40 : 18; g.globalAlpha = 1 - k;
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + i, r = 30 + k * (f.big ? 180 : 110), x = W / 2 + Math.cos(a) * r, y = 200 + Math.sin(a) * r + k * k * 120;
+      g.fillStyle = i % 3 ? '#ffd23f' : '#2f8a4e'; g.fillRect(Math.round(x), Math.round(y), 6, i % 3 ? 6 : 4); }
+    g.font = (f.big ? 34 : 26) + 'px DotGothic16, monospace'; g.textAlign = 'center'; g.fillStyle = '#ffe27a'; g.fillText('+' + fmt(f.v) + 'J', W / 2, 200 - k * 40); g.globalAlpha = 1; });
+}
+$('miniGo').addEventListener('click', miniGo);
+$('miniX').addEventListener('click', () => { sfx('tap'); miniClose(); });
 
 let winT = 0;
 // 選んだキャラの得意の手
@@ -759,7 +912,7 @@ function beats(a, b) { return (a === 'rock' && b === 'scissors') || (a === 'scis
 let steps = [], roundT = 0, aiko = 0;
 const aikoMul = () => Math.round((1 + aiko * (uv('aikoUp') + pk('aiko', 0))) * 10) / 10;
 function round() {
-  const KS = trioOn() ? ['jan', 'mane', 'pon'] : ['jan', 'mane'], both = KS.map(x => chars[x]), k = uv('speed'), skip = Math.min(5, Math.floor(lv('call') / 20)), kc = k * 0.997 ** lv('call');
+  const KS = trioOn() ? ['jan', 'mane', 'pon'] : ['jan', 'mane'], both = KS.map(x => chars[x]), k = rk(), sm = slowMul(), skip = Math.min(5, Math.floor(lv('call') / 20)), kc = k * 0.997 ** lv('call');
   for (const c of both) c.mixer.timeScale = 1 / k;
   let t = 0; steps = []; roundT = 0; aiko = 0; plusNew = true; hud(); cards(); both.forEach(c => face(c, null)); chanceOff();
   const rCh = chanceRoll(), gekiWin = rCh === 'geki' && Math.random() < 0.6;
@@ -793,7 +946,7 @@ function round() {
   const settle = (s, H) => {
     const hs = [...new Set(KS.map(x => H[x]))], tie = hs.length !== 2;
     // ファイトマネーは、どちらかを選んでいるときだけ入る
-    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * pk('fight', 1) * (tie ? uv('aikoFight') : 1) * incMul()) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
+    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * pk('fight', 1) * (tie ? uv('aikoFight') : 1) * incMul() * sm) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
     if (myPick && Math.random() < uv('rain') + pk('rain', 0)) { const r = uv('prize') * 10; S.money += r; spill(r, 0, myPick); gainPop(r, true); rainFx(r); toast(TIERS[fxTier(r / 10)].name + 'の雨！ +' + fmt(r) + 'J'); }
     if (tie) {
       aiko++; hud(true); sfx('aiko'); gainPop(fight); if (myPick) dly('aiko'); if (aiko >= 2 && Math.random() < 0.35) talk(Math.random() < 0.5 ? 'jan' : 'mane', 'aiko');
@@ -812,7 +965,7 @@ function round() {
     else if (myPick === win) {
       S.streak++; S.best = Math.max(S.best, S.streak);
       const crit = Math.random() < uv('crit') + pk('crit', 0) + (rCh === 'geki' ? 0.4 : 0); critHit = crit; jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006) * (rCh === 'geki' ? 5 : 1); const fm = fevMul(); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
-      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * pk('prize', 1) * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') + pk('critMul', 0) : 1) * (jpHit ? 30 : 1) * fm * solo * incMul());
+      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * pk('prize', 1) * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') + pk('critMul', 0) : 1) * (jpHit ? 30 : 1) * fm * solo * incMul() * sm);
       S.money += prize;
       S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth') + pk('growth', 0)) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
@@ -828,7 +981,7 @@ function round() {
     chanceOff(); talkRound(win, lose, myPick, critHit, jpHit);
     if (myPick) { S.rounds++; const w = myPick === win; addXp((1 + (w ? 1 + Math.floor(S.streak / 5) : 0)) * (fevLv() ? 2 : 1)); dly('round'); fevApply(); }
     aiko = 0; hud(true); save(); tutorialAfterRound(myPick);
-    at(s + 1.4 * k * uv('tempo') * pk('tempo', 1) + (jpHit ? JP_DUR : 0), () => { say(''); round(); });
+    at(s + 1.4 * k * uv('tempo') * pk('tempo', 1) * (fxFast() ? 0.5 : 1) + (jpHit ? JP_DUR : 0), () => { say(''); round(); });
   };
   throwAt(t, skip === 5 ? 'ショ' : 'ポン', true);
 }
@@ -865,26 +1018,31 @@ function renderShop() {
   }).join('');
 }
 function renderUra() {
-  const h = have(), UT = [['mono', 'もの'], ['te', '手'], ['taka', 'お宝']];
+  const h = have(), UT = [['mono', 'もの'], ['te', '手'], ['taka', 'お宝'], ['asobi', 'あそび']];
   const tabs = `<div class="utabs">${UT.map(([k, n]) => `<button class="${uraTab === k ? 'on' : ''}" data-ut="${k}" aria-pressed="${uraTab === k}">${n}</button>`).join('')}<span>${uraCount()}/${URA_ALL()}</span></div>`;
   if (uraTab === 'te') { $('shopList').innerHTML = tabs + hsRows(h); return; }
   if (uraTab === 'taka') { $('shopList').innerHTML = tabs + takaRows(h); return; }
-  $('shopList').innerHTML = tabs + URA.map(u => {
+  const asobi = uraTab === 'asobi';
+  $('shopList').innerHTML = tabs + URA.filter(u => asobi ? u.tab === 'asobi' : !u.tab).map(u => {
     const l = ul(u.k), max = l >= u.max, need = u.need && !ul(u.need), p = max ? 0 : u.price(l), lock = chLock(u);
     if (lock && !l) return chRow(u, ` data-ura="${u.k}"`);
     if (need) return `<div class="row locked" data-ura="${u.k}"><div><h3>？？？</h3><p></p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
+    if (!l && u.lockF && u.lockF()) return `<div class="row locked" data-ura="${u.k}"><div><h3>？？？</h3><p>${u.lockT}</p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
+    if (u.tg && l) { const on = u.k === 'skip' ? fxFast() : !S.slowOff;
+      return `<div class="row ura auto${on ? ' on' : ''}" data-ura="${u.k}"><div><h3>${u.name}</h3><p>${u.hint}</p></div><button class="buy ${on ? 'use' : 'use2'}" data-tg="${u.k}" aria-pressed="${on}" aria-label="${u.name}を${on ? '切る' : '入れる'}">${on ? 'ON' : 'OFF'}</button></div>`; }
+    if (u.tab && l) return `<div class="row ura auto on" data-ura="${u.k}"><div><h3>${u.name}</h3><p>${u.hint}</p></div><button class="buy use" data-play="${u.k}" aria-label="${u.name}で遊ぶ">遊ぶ</button></div>`;
     if (u.k === 'auto' && l) { const on = !S.autoOff, nx = AUTO_LV[autoLv() + 1];
       return `<div class="row ura auto${on ? ' on' : ''}" data-ura="auto"><div><h3>自動購入<span>${autoLine()}</span></h3><p>${nx ? `デザイン${dzCount()}/${nx.d}個で次へ` : 'デザインで最大'}</p></div>` +
         `<button class="buy ${on ? 'use' : 'use2'}" data-auto="1" aria-pressed="${on}" aria-label="自動購入を${on ? '止める' : '動かす'}">${on ? 'ON' : 'OFF'}</button></div>`; }
     return `<div class="row ura" data-ura="${u.k}"><div><h3>${u.name}${u.max > 1 ? `<span>Lv${l}/${u.max}</span>` : ''}</h3><p>${u.hint}：${max ? `<b>${u.show(l)}</b>` : `${u.show(l)} → <b>${u.show(l + 1)}</b>`}</p></div>` +
       `<button class="buy${max ? ' max' : ''}" data-uk="${u.k}"${max || lock ? '' : ` data-p="${p}"`} ${max || lock || h < p ? 'disabled' : ''} aria-label="${u.name}を${fmt(p)}Jで買う">${max ? (u.max > 1 ? '最大' : '持っている') : lock ? '🔒' : fmt(p) + 'J'}</button></div>`;
-  }).join('') + TIX.map(t => {
+  }).join('') + (asobi ? miniInfo() : TIX.map(t => {
     const n = S.tix[t.k] || 0, p = t.price(S.tixB[t.k] || 0), busy = t.k === 'win' && winT > 0, lock = chLock(t);
     if (lock && !n) return chRow(t, ` data-tix="${t.k}"`);
     return `<div class="row ura tix" data-tix="${t.k}"><div><h3>${t.name}<span>×${n}</span></h3><p>${t.hint}</p></div><div class="two">` +
       `<button class="buy use" data-use="${t.k}" ${!n || busy ? 'disabled' : ''} aria-label="${t.name}を使う">使う</button>` +
       `<button class="buy" data-tk="${t.k}"${lock ? '' : ` data-p="${p}"`} ${lock || h < p ? 'disabled' : ''} aria-label="${t.name}を${fmt(p)}Jで買う">${lock ? '🔒' : fmt(p) + 'J'}</button></div></div>`;
-  }).join('');
+  }).join(''));
 }
 function useTix(k) {
   if (!(S.tix[k] > 0)) return; S.tix[k]--;
@@ -897,6 +1055,8 @@ $('tabUra').addEventListener('click', () => { if (!uraOpen()) { sfx('tap'); toas
 $('shopList').addEventListener('click', e => {
   const ut = e.target.closest('[data-ut]'); if (ut) { if (uraTab !== ut.dataset.ut) { uraTab = ut.dataset.ut; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; } return; }
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
+  if (b.dataset.tg) { const k = b.dataset.tg; if (k === 'skip') S.skipOff = !S.skipOff; else S.slowOff = !S.slowOff; sfx('tap'); save(); renderShop(); return; }
+  if (b.dataset.play) { sheet(null); miniOpen(b.dataset.play); return; }
   if (b.dataset.tkf) { const it = takaBuy(b.dataset.tkf); if (!it) return; sfx('buy'); buzz('win'); save(); renderShop(); hud();
     if (it.st) { banner(it.name + '！', 'big'); sfx('fever'); }
     $('shopList').querySelector(`.row[data-tkr="${b.dataset.tkf}"]`)?.classList.add('flash'); return; }
@@ -912,11 +1072,12 @@ $('shopList').addEventListener('click', e => {
   if (b.dataset.tk) { const k = b.dataset.tk, p = TIX.find(t => t.k === k).price(S.tixB[k] || 0); if (have() < p || chLock(TIX.find(t => t.k === k))) return;
     S.money -= p; S.tix[k] = (S.tix[k] || 0) + 1; S.tixB[k] = (S.tixB[k] || 0) + 1; spend(p); sfx('buy'); save(); renderShop(); hud();
     $('shopList').querySelector(`.row[data-tix="${k}"]`).classList.add('flash'); return; }
-  if (b.dataset.uk) { const u = URA.find(x => x.k === b.dataset.uk), l = ul(u.k), p = u.price(l); if (have() < p || l >= u.max || (u.need && !ul(u.need)) || chLock(u)) return;
+  if (b.dataset.uk) { const u = URA.find(x => x.k === b.dataset.uk), l = ul(u.k), p = u.price(l); if (have() < p || l >= u.max || (u.need && !ul(u.need)) || chLock(u) || (u.lockF && u.lockF())) return;
     S.money -= p; S.ura[u.k] = l + 1; spend(p); sfx('buy');
     if (u.k === 'wide') { applyWide(); rebuildQuiet(); }
     if (u.k === 'soko') rebuildQuiet();
     if (u.k === 'auto') { S.autoOff = false; autoT = 0; }
+    if (u.tab) ann('mane', u.name + 'で遊べるよ！');
     save(); renderShop(); hud(); $('shopList').querySelector(`.row[data-ura="${u.k}"]`).classList.add('flash'); return; }
   if (b.dataset.u) { // 鍵を開ける
     const i = +b.dataset.u, p = unlockPrice(i); if (i !== S.open || have() < p) return;
@@ -934,7 +1095,7 @@ function autoPick(budget, kind) {
   if (kind === 'up') UP.forEach((u, i) => { if (i >= S.open) return; const l = lv(u.k); if (l >= u.max || l >= capLv(u) || (u.k === 'hero' && !l)) return;
     c(u.price(l), () => { S.up[u.k] = l + 1; }, `${u.name} Lv${l + 1}`); });
   if (kind === 'unlock' && S.open < UP.length) { const i = S.open; c(unlockPrice(i), () => { S.open++; }, `「${UP[i].name}」を解放`); }
-  if (kind === 'ura') URA.forEach(u => { if (u.k === 'auto') return; const l = ul(u.k); if (l >= u.max || (u.need && !ul(u.need)) || chLock(u)) return;
+  if (kind === 'ura') URA.forEach(u => { if (u.k === 'auto' || u.tg || u.tab) return; const l = ul(u.k); if (l >= u.max || (u.need && !ul(u.need)) || chLock(u)) return;
     c(u.price(l), () => { S.ura[u.k] = l + 1; if (u.k === 'wide') applyWide(); }, u.max > 1 ? `${u.name} Lv${l + 1}` : u.name); });
   if (kind === 'ura') TAKA.forEach(f => { const it = tkNext(f); if (!it || tkLock(it)) return; c(it.p, () => { S.taka[f.k] = tkN(f.k) + 1; }, it.name); });
   return best;
@@ -989,7 +1150,7 @@ function questTab() { designTab(); const b = $('questBtn'), o = questOpen(); b.c
 // クエスト本体は quest.js。勇者のLvは「ショップで上げた分＋クエストで上げた分」
 Q = questInit({get S() { return S; }, get devOn() { return devOn; }, reduce, lv, fmt, save, sfx, buzz, money: () => shown,
   ad: {quest: adQuest, reward: adReward, closed: () => setTimeout(() => adFull('quest'), 400)},
-  perRound: () => perRound(),
+  perRound: () => perRound(), fast: () => fxFast(),
   addMoney: g => { S.money += g; spill(g, 0, S.pick); gainPop(g, true); hud(); save(); }});
 const heroEarn = () => U('hero').val(Q.total()) * tkE('bous');
 // 勇者はクエストを開いていなくても戦い続け、5秒ごとにお金を持ってくる
@@ -1626,7 +1787,7 @@ function stepPose(dt) {
   for (const key in chars) {
     const c = chars[key], z = c.pz; if (!z) continue;
     if (jp) { c.pz = null; continue; }
-    const P = POSE[z.k], sp = spots[key]; z.t += dt; const t = Math.min(1, z.t / (P.d * Math.min(1.4, uv('speed'))));
+    const P = POSE[z.k], sp = spots[key]; z.t += dt; const t = Math.min(1, z.t / (P.d * Math.min(1.4, rk())));
     const o = {x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, s: 1, sy: 1};
     if (t < 1) P.f(t, o, c, z.st);
     let lx = 0, ly = 0; if (P.piv) { const h = 0.45; ly = h - h * Math.cos(o.rx); lx = -h * Math.sin(o.rx); }
@@ -2367,7 +2528,7 @@ function banner(t, cls) { bnrQ.push([t, cls]); if (!bnrBusy) bnrNext(); }
 function bnrNext() {
   const n = bnrQ.shift(); if (!n) { bnrBusy = false; return; } bnrBusy = true;
   const e = $('bnr'); e.className = 'bnr ' + n[1]; e.querySelector('b').textContent = n[0]; void e.offsetWidth; e.classList.add('go');
-  setTimeout(bnrNext, n[1].startsWith('ch') ? 700 : 1050);
+  setTimeout(bnrNext, (n[1].startsWith('ch') ? 700 : 1050) * (fxFast() ? 0.5 : 1));
 }
 // ---- フィーバー：5連勝・10連勝・20連勝で段が上がり、賞金が2倍・3倍・5倍。はずれで終わる ----
 const FEV = [{n: 5, m: 2, name: 'FEVER'}, {n: 10, m: 3, name: 'SUPER FEVER'}, {n: 20, m: 5, name: 'ULTRA FEVER'}];
@@ -2598,6 +2759,6 @@ Promise.all([load('jan'), load('mane')]).then(([j, m]) => {
   $('poseDone').addEventListener('click', placeEnd);
   setHandsUI(); setTend(S.tend, true); questTab(); applyWide(); rebuild(); topTier(); $('money').textContent = fmt(S.money);
   { const p = S.pick; S.pick = null; choose(p); }
-  hud(); const l = $('load'); l.style.opacity = 0; setTimeout(() => l.remove(), 400);
+  hud(); intro($('load'));
   started = true; round(); startTutorial(); welcomeBack(); save();
 }).catch(() => { $('load').innerHTML = '<div>読み込めませんでした。<br>もう一度開いてください。</div>'; });

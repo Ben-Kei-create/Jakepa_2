@@ -1,4 +1,4 @@
-// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.24.0
+// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.25.0
 // game.js から api を受け取って動く。全120ステージ＝12章×10。いま遊べるのは第1章「いえ」から第6章「日本制覇・東」まで
 const $ = id => document.getElementById(id);
 const HANDS = ['rock', 'scissors', 'paper'];
@@ -4533,7 +4533,8 @@ export function questInit(api) {
       const cap = api.perRound ? api.perRound() * (60 + 6 * n) : Infinity, g0 = Math.max(1, Math.floor(Math.min(reward(n), cap) / (first ? 1 : 5))), lv0 = tot(); // 今の稼ぎの何回分かまで（転生のすぐあとでも跳ねない）
       if (first) { Q().clear = n + 1; Q().lv = Math.min(100, Q().lv + 1); if (S.item) Q().items[S.item[0]] = (Q().items[S.item[0]] || 0) + S.item[1]; }
       api.addMoney(g0); api.save();
-      result(true, [`<b class="qgold">+${api.fmt(g0)}J</b>`, first ? `勇者 Lv${lv0} → <b>Lv${tot()}</b>` : '', first && S.item ? `${ITEMS[S.item[0]].icon} ${ITEMS[S.item[0]].name} ×${S.item[1]}` : ''].filter(Boolean));
+      const ratio = api.perRound ? g0 / api.perRound() : 60, tier = S.boss ? 3 : ratio >= 120 ? 2 : ratio >= 30 ? 1 : 0;
+      result(true, [`<b class="qgold" id="qGoldN">+${api.fmt(g0)}J</b>`, first ? `勇者 Lv${lv0} → <b>Lv${tot()}</b>` : '', first && S.item ? `${ITEMS[S.item[0]].icon} ${ITEMS[S.item[0]].name} ×${S.item[1]}` : ''].filter(Boolean), {g: g0, tier});
     });
     api.sfx('win', true); api.buzz('big');
   }
@@ -4542,7 +4543,7 @@ export function questInit(api) {
   }
   // 広告を見たら、HPを満タンにして同じ相手と続きから
   function revive() { $('qResult').hidden = true; st.hp = st.max; st.over = false; st.fx.h.fl = 0; call('ふっかつ', 'ko'); flash('gold'); api.sfx('win', true); api.buzz('win'); at(0.6, next); }
-  function result(ok, lines) {
+  function result(ok, lines, anim) {
     hands(false); const r = $('qResult'); r.hidden = false; r.classList.toggle('lose', !ok);
     $('qRTitle').textContent = ok ? (st.S.boss ? (st.c === CHAPTERS.length - 1 ? 'ぜんぶクリア！' : '第' + (st.c + 1) + '章 クリア！') : 'クリア！') : 'まけた……';
     $('qRLines').innerHTML = lines.map(l => `<div>${l}</div>`).join('');
@@ -4559,6 +4560,33 @@ export function questInit(api) {
     $('qRAd').onclick = () => { if (adGo || !st) return; adGo = true; $('qRAd').disabled = true; api.sfx('tap', true);
       api.ad.reward('retry').then(got => { adGo = false; $('qRAd').disabled = false; if (got && st && open) revive(); }); };
     (hasNext || !ok ? $('qRNext') : $('qRMap')).focus?.({preventScroll: true});
+    if (anim) payout(r, anim);
+  }
+  // 報酬の演出：額の大きさで4段階。数字が0から駆け上がり、コインと札が降って、最後にドンと決まる。画面をタップで飛ばせる
+  function payout(r, {g, tier}) {
+    const fast = api.fast?.() || api.reduce, dur = fast ? 0.15 : [0.8, 1.2, 1.7, 2.3][tier], el = $('qGoldN'), late = [...r.querySelectorAll('.lines>div')].slice(1), btns = r.querySelector('.btns');
+    r.classList.remove('t0', 't1', 't2', 't3'); r.classList.add('t' + tier, 'pay');
+    late.forEach(d => d.classList.add('qlate')); btns.classList.add('wait');
+    r.querySelectorAll('.qcoin,.qring,.qtag').forEach(e => e.remove());
+    if (!fast) { const n = [14, 28, 46, 80][tier];
+      for (let i = 0; i < n; i++) { const c = document.createElement('i'), bill = tier >= 1 && i % 3 === 0, bar = tier >= 3 && i % 7 === 0;
+        c.className = 'qcoin' + (bar ? ' bar' : bill ? ' bill' : ''); c.style.left = (Math.random() * 100) + '%'; c.style.animationDelay = (Math.random() * dur * 0.9) + 's';
+        c.style.animationDuration = (0.9 + Math.random() * 0.8) + 's'; c.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg'); r.appendChild(c); }
+      if (tier >= 2) { const ring = document.createElement('i'); ring.className = 'qring'; r.appendChild(ring); } }
+    const t0 = performance.now(); let lastTick = 0, done = false;
+    const end = () => { if (done) return; done = true; el.textContent = '+' + api.fmt(g) + 'J'; el.classList.remove('punch'); void el.offsetWidth; el.classList.add('punch');
+      if (tier >= 2) { const tag = document.createElement('div'); tag.className = 'qtag'; tag.textContent = tier >= 3 ? '超大もうけ！' : '大もうけ！'; el.parentElement.appendChild(tag); }
+      late.forEach((d, i) => setTimeout(() => d.classList.add('in'), fast ? 0 : 160 + i * 220));
+      setTimeout(() => btns.classList.remove('wait'), fast ? 0 : 200 + late.length * 220);
+      api.sfx(tier >= 2 ? 'fever' : 'win', true); api.buzz(tier >= 1 ? 'big' : 'win'); if (tier >= 2) { shake(true); flash('gold'); }
+      r.removeEventListener('pointerdown', skip); };
+    const skip = e => { if (e.target.closest('button')) return; end(); };
+    r.addEventListener('pointerdown', skip);
+    const step = now => { if (done) return; const k = Math.min(1, (now - t0) / 1000 / dur), e = 1 - (1 - k) ** 3;
+      el.textContent = '+' + api.fmt(Math.floor(g * e)) + 'J'; el.style.transform = `scale(${1 + 0.25 * e * (tier + 1) / 4})`;
+      if (now - lastTick > 85 - tier * 15 && k < 1) { lastTick = now; api.sfx('coin', true); if (tier >= 1) api.buzz('tap'); }
+      if (k < 1) requestAnimationFrame(step); else { el.style.transform = ''; end(); } };
+    requestAnimationFrame(step);
   }
 
   // ---------- 会話 ----------

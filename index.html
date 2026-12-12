@@ -29,6 +29,25 @@ body{background:radial-gradient(120% 70% at 50% 40%,#4a1f8c 0%,#2a1250 45%,var(-
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .dot{font-family:"DotGothic16",monospace;font-weight:400}
 .load{position:fixed;inset:0;display:grid;place-items:center;font:400 20px "DotGothic16",monospace;color:var(--sub);z-index:30;background:var(--bg);transition:opacity .4s}
+.intro{--k:1;overflow:hidden;background:radial-gradient(circle at 50% 45%,#4a1f8c,#1b0d35 70%,#0c0420);transition:opacity .3s}
+.intro.out{opacity:0;pointer-events:none}
+.intro .irays{position:absolute;left:50%;top:45%;width:900px;height:900px;margin:-450px 0 0 -450px;border-radius:50%;background:repeating-conic-gradient(rgba(255,210,63,.28) 0 8deg,transparent 8deg 16deg);-webkit-mask:radial-gradient(circle,#000 10%,transparent 62%);mask:radial-gradient(circle,#000 10%,transparent 62%);opacity:0;animation:iray calc(3s*var(--k)) linear calc(1.2s*var(--k)) both}
+@keyframes iray{0%{opacity:0;transform:scale(.3) rotate(0)}15%{opacity:1;transform:scale(1) rotate(20deg)}100%{opacity:1;transform:scale(1.1) rotate(90deg)}}
+.intro .iflash{position:absolute;inset:0;background:#fff7d0;opacity:0;animation:iflash calc(.45s*var(--k)) ease-out calc(1.2s*var(--k)) both}
+@keyframes iflash{0%{opacity:.95}100%{opacity:0}}
+.intro b.ij,.intro b.im{position:absolute;top:40%;font:400 64px "DotGothic16",monospace;margin:0;letter-spacing:.04em}
+.intro b.ij{right:52%;color:#ff4a55;text-shadow:4px 4px 0 #3a0a12;animation:ij calc(1.25s*var(--k)) cubic-bezier(.2,1.5,.4,1) calc(.35s*var(--k)) both}
+.intro b.im{left:52%;color:#5aa0ff;text-shadow:4px 4px 0 #0a1a3a;animation:im calc(.85s*var(--k)) cubic-bezier(.2,1.5,.4,1) calc(.75s*var(--k)) both}
+@keyframes ij{0%{transform:translateX(-120vw) skewX(-20deg)}28%{transform:translateX(0) skewX(0)}36%{transform:translateX(8px)}68%{transform:none;opacity:1}100%{transform:translateX(30%) scale(.4);opacity:0}}
+@keyframes im{0%{transform:translateX(120vw) skewX(20deg)}40%{transform:translateX(0) skewX(0)}52%{transform:translateX(-8px)}100%{transform:translateX(-30%) scale(.4);opacity:0}}
+.intro .ilogo{position:absolute;left:0;right:0;top:36%;text-align:center;opacity:0;animation:ilogo calc(.6s*var(--k)) cubic-bezier(.2,1.8,.4,1) calc(1.2s*var(--k)) both}
+.intro .ilogo b{display:block;font-size:52px;color:#ffe27a;text-shadow:0 0 22px #ffb13d,4px 4px 0 #7a1a2a,-2px -2px 0 #2a0a1a;margin:0}
+.intro .ilogo small{display:block;margin-top:8px;font:400 26px "DotGothic16",monospace;color:#fff7e6;text-shadow:2px 2px 0 #2a0a1a}
+@keyframes ilogo{0%{opacity:0;transform:scale(3)}100%{opacity:1;transform:scale(1)}}
+.intro .ic{position:absolute;left:50%;top:45%;width:16px;height:16px;margin:-8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff6b0,#ffd23f 45%,#b8801a);opacity:0;animation:ic calc(1.5s*var(--k)) cubic-bezier(.1,.8,.3,1) calc((1.2s + var(--d)*1s)*var(--k)) both}
+.intro .ic.bill{width:30px;height:15px;border-radius:2px;background:linear-gradient(90deg,#2f8a4e 0 38%,#e8e2c8 38% 62%,#2f8a4e 62%)}
+.intro .ic.bar{width:28px;height:13px;border-radius:2px;background:linear-gradient(#ffe27a,#c8901a)}
+@keyframes ic{0%{opacity:1;transform:translate(0,0) rotate(0) scale(.4)}70%{opacity:1}100%{opacity:0;transform:translate(var(--dx),calc(var(--dy) + 160px)) rotate(var(--r)) scale(1)}}
 .load b{display:block;font-size:34px;color:var(--gold);text-shadow:3px 3px 0 #7a1a2a;margin-bottom:8px;text-align:center;font-weight:400}
 
 /* 上：財布と倍率 */
@@ -241,6 +260,16 @@ body.noTend .tendrow,body.noMults #multChip,body.noMults #streak,body.noRank #ra
 .coach .ok{float:right;margin:6px 0 0 10px;min-height:40px;background:#2a1650;color:#fff;font-size:14px;padding:0 16px}
 
 /* モーダル */
+.mini{position:fixed;inset:0;z-index:19;display:grid;place-items:center;background:rgba(5,0,15,.78);padding:12px}
+.mini[hidden]{display:none}
+.mini .mbox{width:min(360px,100%);background:#22103f;border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.6);animation:pop .25s ease-out}
+.mini header{display:flex;align-items:center;gap:8px}
+.mini header b{font:400 20px "DotGothic16",monospace;color:var(--gold)}
+.mini header span{margin-left:auto;font:400 14px "DotGothic16",monospace;color:var(--sub)}
+.mini canvas{width:100%;max-height:58vh;object-fit:contain;image-rendering:pixelated;border-radius:12px;background:#140a2c}
+.mini p{margin:0;min-height:22px;text-align:center;font:400 18px "DotGothic16",monospace;color:#ffe27a}
+.mini .go{min-height:58px;font-size:20px;background:linear-gradient(#ffe27a,#ffb13d);color:#2a1650;box-shadow:0 0 16px rgba(255,210,63,.45)}
+.mini .go:disabled{opacity:.45;box-shadow:none}
 .modal{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:rgba(5,0,15,.6);padding:24px}
 .modal.on{display:grid}
 .modal .box{width:min(340px,100%);background:#22103f;border-radius:20px;padding:20px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6);animation:pop .25s ease-out}
@@ -366,6 +395,22 @@ body.noTend .tendrow,body.noMults #multChip,body.noMults #streak,body.noRank #ra
 .qresult>*{position:relative}
 @keyframes qrays{to{transform:rotate(360deg)}}
 .qresult h3{margin:0;font:400 46px "DotGothic16",monospace;color:#ffe27a;letter-spacing:.06em;text-shadow:0 0 18px #ffb13d,4px 4px 0 #7a1a2a,-2px -2px 0 #2a0a1a;animation:qslam .55s cubic-bezier(.2,1.7,.4,1) both}
+.qresult{overflow:hidden}
+.qresult .qgold{display:inline-block;transition:none;will-change:transform}
+.qresult.t1 .qgold{font-size:32px}.qresult.t2 .qgold{font-size:38px;text-shadow:0 0 14px #ffb13d}.qresult.t3 .qgold{font-size:44px;text-shadow:0 0 20px #ffb13d,3px 3px 0 #7a1a2a}
+.qresult .qgold.punch{animation:qpunch .5s cubic-bezier(.2,1.8,.4,1)}
+@keyframes qpunch{0%{transform:scale(1.7)}100%{transform:scale(1)}}
+.qresult .qlate{opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s cubic-bezier(.2,1.6,.4,1)}
+.qresult .qlate.in{opacity:1;transform:none}
+.qresult .btns.wait{opacity:0;pointer-events:none}
+.qresult .btns{transition:opacity .25s}
+.qresult .qcoin{position:absolute;top:-24px;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff6b0,#ffd23f 45%,#b8801a);box-shadow:0 0 6px rgba(255,210,63,.6);pointer-events:none;animation:qfall 1.2s cubic-bezier(.4,0,.8,.6) both;z-index:0}
+.qresult .qcoin.bill{width:26px;height:13px;border-radius:2px;background:linear-gradient(90deg,#2f8a4e 0 38%,#e8e2c8 38% 62%,#2f8a4e 62%);box-shadow:none}
+.qresult .qcoin.bar{width:24px;height:12px;border-radius:2px;background:linear-gradient(#ffe27a,#c8901a)}
+@keyframes qfall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(118vh) rotate(var(--r))}}
+.qresult .qring{position:absolute;left:50%;top:44%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:6px solid #ffe27a;pointer-events:none;animation:qring 1s ease-out infinite;z-index:0}
+@keyframes qring{0%{transform:scale(.4);opacity:1}100%{transform:scale(9);opacity:0}}
+.qresult .qtag{font:400 22px "DotGothic16",monospace;color:#ff7ab0;text-shadow:2px 2px 0 #2a0a1a;transform:rotate(-8deg);animation:qslam .45s cubic-bezier(.2,1.7,.4,1) both}
 @keyframes qslam{from{transform:scale(2.6);opacity:0}}
 .qresult.lose h3{color:#9a8ab8;text-shadow:3px 3px 0 #1a0a30}
 .qresult.lose{background:rgba(6,2,14,.82)}
@@ -623,6 +668,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
   <p class="note">勝つと思うキャラか、下のグー・チョキ・パーの札をタップして選びます。2本指でつまむと、引いて舞台全体を見られます。ドラッグで視点を回せます。</p>
 </section>
 <input type="checkbox" switch id="hap" aria-hidden="true" tabindex="-1" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"><label for="hap" id="hapL" aria-hidden="true" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"></label>
+<div class="mini" id="mini" hidden><div class="mbox"><header><b id="miniTtl"></b><span id="miniN"></span><button class="close" id="miniX" aria-label="閉じる">×</button></header><canvas id="miniCv" width="300" height="440"></canvas><p id="miniMsg" aria-live="polite"></p><button class="go" id="miniGo">つかむ</button></div></div>
 <div class="modal" id="modal"><div class="box"><h2 id="mTitle"></h2><p id="mText"></p><div class="big" id="mBig"></div><button class="ad" id="mAd" hidden>▶ 2倍で受け取る</button><button id="mOk">受け取る</button></div></div>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
