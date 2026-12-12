@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.18.0
+// ジャン・マネー 試作 v0.19.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -110,7 +110,9 @@ const TIX = [
   {k: 'dbl', name: '倍々チケット', hint: '今の金額を倍にする', price: n => Math.floor(1e10 * 10 ** n), ch: 4},
 ];
 const ul = k => S.ura[k] || 0;
-const uraOpen = () => devOn || questOpen();
+// 裏ショップは第1章をクリアしたら開く（前の版でもう開いていた人はそのまま）
+if (S.uraOn === undefined) S.uraOn = hadSave && questOpen();
+const uraOpen = () => devOn || !!S.uraOn;
 // 裏ショップの品は、クエストの章をクリアするごとに並ぶ
 const chDone = () => Math.floor((S.q.clear || 0) / 10);
 const chLock = it => !devOn && (it.ch || 0) > chDone();
@@ -458,6 +460,7 @@ let Q = null;
 // 短い間に何度も鳴る音は間引く（連続で買ったとき音が割れないように）
 const SFX_GAP = {buy: 90, coin: 60, merge: 120, thud: 80, whoosh: 120, pop: 80}, sfxT = {};
 function sfx(k, fromQuest) {
+  if (adMute) return;
   if (!S.sound || !ac || ac.state !== 'running') return;
   if (!fromQuest && Q && Q.isOpen()) return;
   const now = performance.now(); if (SFX_GAP[k] && now - (sfxT[k] || 0) < SFX_GAP[k]) return; sfxT[k] = now;
@@ -547,6 +550,61 @@ function stamp(kind, big, small) {
   const e = $('stamp'); e.className = 'stamp ' + kind; e.querySelector('b').textContent = big; e.querySelector('small').textContent = small || '';
   void e.offsetWidth; e.classList.add('go');
 }
+
+// ---------- 広告 ----------
+// 全面広告（区切りのいいときだけ）と、見るとごほうびがもらえる広告（いつも自分で選ぶ）。バナーは出さない。
+// Webでは仮の広告画面。iOSでは webkit.messageHandlers.ads に頼み、window.__adDone(id, 結果) で返事をもらう（ios/README.md）
+// 結果：true＝見終わった、false＝途中でやめた／出せなかった、null＝広告の仕組みがない（仮の画面にまかせる）
+let adMute = false;
+const AD_GAP = 180, AD_FIRST = 300, AD_NEW = 60, AD_STAGES = 3, BOOST_SEC = 300;
+// 広告なしを有料にするときは true にして、iOS側の購入（messageHandlers.iap）で S.noAdsPaid を立てる
+const NOADS_IAP = false;
+let boostT = 1, adBoot = performance.now(), adLast = 0, adBusy = false, adSeq = 0, adStage = 0;
+const adWait = {};
+globalThis.__adDone = (id, r) => { const f = adWait[id]; delete adWait[id]; f && f(r); };
+const adsOff = () => !!S.adsOff && (!NOADS_IAP || !!S.noAdsPaid);
+function adShow(kind, why) {
+  return new Promise(res => {
+    if (adBusy) return res(false); adBusy = true;
+    const fin = ok => { adBusy = false; adLast = performance.now(); res(!!ok); };
+    const fake = () => DEV_BUILD ? adFake(kind, fin) : fin(kind === 'reward');
+    const n = globalThis.webkit?.messageHandlers?.ads;
+    if (!n) return fake();
+    const id = ++adSeq; adWait[id] = r => r === null || r === undefined ? fake() : fin(r);
+    try { n.postMessage({kind, why, id}); } catch (e) { delete adWait[id]; fake(); }
+  });
+}
+// 仮の広告画面（ここに本物の広告が入る）
+function adFake(kind, fin) {
+  const v = document.createElement('div'); v.className = 'adview'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', '広告');
+  v.innerHTML = '<div class="adtag">広告</div><div class="adbox">AD</div><div class="adsec"></div><button class="adx" aria-label="閉じる" hidden>×</button>';
+  document.body.appendChild(v); adMute = true;
+  let left = kind === 'reward' ? 5 : 3; const sec = v.querySelector('.adsec'), x = v.querySelector('.adx');
+  const tick = () => { sec.textContent = left > 0 ? left : ''; if (left <= 0) { x.hidden = false; return; } left--; tmr = setTimeout(tick, 1000); };
+  let tmr = 0; tick();
+  x.onclick = () => { clearTimeout(tmr); v.remove(); adMute = false; fin(true); };
+}
+// 全面広告：開いてすぐ・始めたばかりの人・フィーバーやチケット中は出さない。前の広告から3分あける
+function adFull(why) {
+  const t = performance.now();
+  if (adsOff() || devOn || adBusy || S.rounds < AD_NEW || winT > 0 || fevLv() || jp) return Promise.resolve(false);
+  if (adLast && t - adLast < AD_GAP * 1000) return Promise.resolve(false);
+  if (why !== 'back' && t - adBoot < AD_FIRST * 1000) return Promise.resolve(false);
+  return adShow('full', why);
+}
+// クエストの面が終わるたびに数え、3面ごと（章の最後は毎回）に出す
+function adQuest(boss) { adStage++; if (!boss && adStage < AD_STAGES) return Promise.resolve(false); return adFull(boss ? 'chapter' : 'stage').then(ok => { if (ok) adStage = 0; return ok; }); }
+function adReward(why) { return adShow('reward', why); }
+// 見ると5分間、もらえるお金が2倍
+const boostLeft = () => Math.max(0, ((S.boostEnd || 0) - Date.now()) / 1000);
+const boostMul = () => boostLeft() > 0 ? 2 : 1;
+function boostUi() {
+  const b = $('adBoost'), l = boostLeft(), on = S.rounds >= AD_NEW / 2 || devOn;
+  b.hidden = !on; if (!on) return;
+  b.classList.toggle('on', l > 0); b.disabled = l > 0;
+  const tx = l > 0 ? `×2 ${Math.floor(l / 60)}:${String(Math.floor(l % 60)).padStart(2, '0')}` : '▶ ×2';
+  if (b.textContent !== tx) b.textContent = tx;
+}
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
 function choose(k) {
   if (S.pick === k && $('handJ').classList.contains('sel') + $('handM').classList.contains('sel')) return;
@@ -614,7 +672,7 @@ function round() {
   };
   const settle = (s, hj, hm) => {
     // ファイトマネーは、どちらかを選んでいるときだけ入る
-    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * (hj === hm ? uv('aikoFight') : 1)) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
+    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * (hj === hm ? uv('aikoFight') : 1) * boostMul()) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
     if (myPick && Math.random() < uv('rain')) { const r = uv('prize') * 10; S.money += r; spill(r, 0, myPick); gainPop(r, true); rainFx(r); toast(TIERS[fxTier(r / 10)].name + 'の雨！ +' + fmt(r) + 'J'); }
     if (hj === hm) {
       aiko++; hud(true); sfx('aiko'); gainPop(fight); if (myPick) dly('aiko');
@@ -629,11 +687,11 @@ function round() {
     else if (myPick === win) {
       S.streak++; S.best = Math.max(S.best, S.streak);
       const crit = Math.random() < uv('crit') + (rCh === 'geki' ? 0.4 : 0); jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006) * (rCh === 'geki' ? 5 : 1); const fm = fevMul(); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
-      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') : 1) * (jpHit ? 30 : 1) * fm);
+      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') : 1) * (jpHit ? 30 : 1) * fm * boostMul());
       S.money += prize;
       S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth')) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
-      const sub = [fm > 1 ? `フィーバー×${fm}` : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
+      const sub = [fm > 1 ? `フィーバー×${fm}` : '', boostMul() > 1 ? 'ブースト×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
       say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
       dly('win'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
     } else {
@@ -657,7 +715,7 @@ function shopBadge() {
   if (S.tut === 2 && n > 0) { S.tut = 3; coach('ショップで強くなれる物が買えます。<b>ショップ</b>を開いてみましょう', $('shopBtn'), true); } }
 let shopTab = 'main';
 function renderShop() {
-  $('tabUra').hidden = !uraOpen(); if (!uraOpen()) shopTab = 'main';
+  const uo = uraOpen(); $('tabUra').hidden = !questOpen() && !uo; $('tabUra').classList.toggle('lock', !uo); $('tabUra').textContent = uo ? '裏ショップ' : '？？？'; if (!uo) shopTab = 'main';
   $('tabUra').classList.toggle('new', !!S.uraNew && shopTab !== 'ura');
   $('tabMain').classList.toggle('on', shopTab === 'main'); $('tabUra').classList.toggle('on', shopTab === 'ura'); $('tabMain').setAttribute('aria-selected', shopTab === 'main'); $('tabUra').setAttribute('aria-selected', shopTab === 'ura');
   if (shopTab === 'ura') return renderUra();
@@ -707,7 +765,7 @@ function useTix(k) {
   save(); hud(); renderShop();
 }
 $('tabMain').addEventListener('click', () => { if (shopTab === 'main') return; shopTab = 'main'; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
-$('tabUra').addEventListener('click', () => { if (shopTab === 'ura' || !uraOpen()) return; shopTab = 'ura'; if (S.uraNew) { S.uraNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
+$('tabUra').addEventListener('click', () => { if (!uraOpen()) { sfx('tap'); toast('まだ開いていません'); return; } if (shopTab === 'ura') return; shopTab = 'ura'; if (S.uraNew) { S.uraNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('shopList').addEventListener('click', e => {
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.use) { useTix(b.dataset.use); return; }
@@ -786,19 +844,21 @@ function sheet(id) {
   if (id) { $(id).classList.add('on'); if (id === 'shop') { renderShop(); if (S.tut === 3) { S.tut = 4; coach(null); save(); } } }
 }
 $('shopBtn').addEventListener('click', () => { sfx('tap'); sheet('shop'); });
+$('adBoost').addEventListener('click', () => { if (boostLeft() > 0 || adBusy) return; sfx('tap'); adReward('boost').then(ok => { if (!ok) return; S.boostEnd = Date.now() + BOOST_SEC * 1000; save(); boostUi(); stamp('win', 'ブースト', '5分間 ×2'); sfx('win'); buzz('win'); }); });
 $('setBtn').addEventListener('click', () => { sfx('tap'); renderSettings(); sheet('settings'); });
-$('questBtn').addEventListener('click', () => { sfx('tap'); if (!questOpen()) { toast('クエストはまだ開いていません'); return; } sheet(null); Q.show(); });
+$('questBtn').addEventListener('click', () => { sfx('tap'); if (!questOpen()) { toast('まだ開いていません'); return; } sheet(null); Q.show(); });
 // クエストのボタンの鍵を外す
-function questTab() { designTab(); const b = $('questBtn'), o = questOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'クエスト' : 'クエスト（まだ開いていません）'); }
+function questTab() { designTab(); const b = $('questBtn'), o = questOpen(); b.classList.toggle('lock', !o); b.querySelector('span').textContent = o ? 'クエスト' : '？？？'; b.setAttribute('aria-label', o ? 'クエスト' : 'まだ開いていません'); }
 // クエスト本体は quest.js。勇者のLvは「ショップで上げた分＋クエストで上げた分」
 Q = questInit({get S() { return S; }, get devOn() { return devOn; }, reduce, lv, fmt, save, sfx, buzz, money: () => shown,
+  ad: {quest: adQuest, reward: adReward, closed: () => setTimeout(() => adFull('quest'), 400)},
   addMoney: g => { S.money += g; spill(g, 0, S.pick); gainPop(g, true); hud(); save(); }});
 const heroEarn = () => U('hero').val(Q.total());
 // 勇者はクエストを開いていなくても戦い続け、5秒ごとにお金を持ってくる
 const QUEST_SEC = 5;
 let questT = 0;
 function questEarn() {
-  const g = heroEarn(); if (g < 1) return;
+  const g = Math.floor(heroEarn() * boostMul()); if (g < 1) return;
   S.money += g; spill(g, 0, S.pick); save();
   const from = $('questBtn').getBoundingClientRect(), to = document.querySelector('.wallet').getBoundingClientRect();
   const f = document.createElement('div'); f.className = 'qfly'; f.textContent = '⚔️+' + fmt(g) + 'J'; document.body.appendChild(f);
@@ -810,7 +870,7 @@ function questEarn() {
   f.animate([{transform: 'translate(-50%,0) scale(.6)', opacity: 0}, {transform: `translate(calc(-50% + ${(x1 - x0) * 0.3}px), ${(y1 - y0) * 0.45 - 40}px) scale(1.15)`, opacity: 1, offset: 0.35},
     {transform: `translate(calc(-50% + ${x1 - x0}px), ${y1 - y0}px) scale(.8)`, opacity: 0.9}], {duration: 900, easing: 'cubic-bezier(.3,.7,.4,1)'}).onfinish = done;
 }
-$('designBtn').addEventListener('click', () => { sfx('tap'); if (!designOpen()) { toast('デザインはまだ開いていません'); return; } dzTab = dzTab || 'stage'; renderDesign(); sheet('design'); });
+$('designBtn').addEventListener('click', () => { sfx('tap'); if (!designOpen()) { toast('まだ開いていません'); return; } dzTab = dzTab || 'stage'; renderDesign(); sheet('design'); });
 $('scrim').addEventListener('click', () => sheet(null));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => sheet(null)));
 // シートは下へなでても閉じる
@@ -823,7 +883,7 @@ document.querySelectorAll('.sheet').forEach(sh => {
 
 // ================= 設定 =================
 let wipeArm = false;
-function renderSettings() { $('pileState').textContent = S.pileOff ? 'オフ' : 'オン'; $('callState').textContent = S.callOff ? '非表示' : '表示'; $('soundState').textContent = S.sound ? 'オン' : 'オフ'; $('vibState').textContent = S.vib ? 'オン' : 'オフ'; $('pipState').textContent = S.pip ? '表示' : '常に非表示'; wipeArm = false; $('wipeBtn').classList.remove('arm'); $('wipeState').textContent = ''; }
+function renderSettings() { $('pileState').textContent = S.pileOff ? 'オフ' : 'オン'; $('callState').textContent = S.callOff ? '非表示' : '表示'; $('soundState').textContent = S.sound ? 'オン' : 'オフ'; $('vibState').textContent = S.vib ? 'オン' : 'オフ'; $('pipState').textContent = S.pip ? '表示' : '常に非表示'; $('adState').textContent = adsOff() ? 'なし' : 'あり'; wipeArm = false; $('wipeBtn').classList.remove('arm'); $('wipeState').textContent = ''; }
 // 開発モード：設定の見出しを5回続けてタップすると合言葉の欄が出る（リリース前に必ず消す）
 if (DEV_BUILD) {
   let taps = 0, tapT = 0;
@@ -851,6 +911,11 @@ if (DEV_BUILD) {
 }
 $('pileBtn').addEventListener('click', () => { S.pileOff = !S.pileOff; save(); rebuildQuiet(); renderSettings(); sfx('tap'); });
 $('callBtn').addEventListener('click', () => { S.callOff = !S.callOff; save(); callLook(); renderSettings(); sfx('tap'); });
+$('adBtn').addEventListener('click', () => {
+  if (NOADS_IAP && !S.noAdsPaid) { const n = globalThis.webkit?.messageHandlers?.iap; if (n) n.postMessage({kind: 'noads'}); else toast('まだ買えません'); return; }
+  S.adsOff = !S.adsOff; save(); renderSettings(); sfx('tap'); });
+// iOS側で広告なしを買えたら呼ばれる
+globalThis.__noAdsPaid = () => { S.noAdsPaid = true; S.adsOff = true; save(); renderSettings(); toast('広告なしになりました'); };
 $('pipBtn').addEventListener('click', () => { S.pip = !S.pip; save(); renderSettings(); Q.pipState(); sfx('tap'); });
 $('soundBtn').addEventListener('click', () => { S.sound = !S.sound; save(); renderSettings(); sfx('tap'); });
 $('vibBtn').addEventListener('click', () => { S.vib = !S.vib; save(); renderSettings(); sfx('tap'); buzz('win'); });
@@ -939,10 +1004,16 @@ function welcomeBack() {
   const big = $('mBig'), t0 = performance.now(), dur = reduce ? 0 : 900;
   const tick = () => { const k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1; big.textContent = '+' + fmt(all * (1 - (1 - k) ** 3)) + 'J'; if (k < 1 && $('modal').classList.contains('on')) requestAnimationFrame(tick); };
   tick();
-  $('mOk').onclick = () => {
-    $('modal').classList.remove('on'); unlockAudio(); const g = S.pend || 0; S.pend = 0; if (!g) return; buzz('big');
+  const take = (x2, after) => {
+    $('modal').classList.remove('on'); unlockAudio(); const g = (S.pend || 0) * x2; S.pend = 0; if (!g) return after && after(); buzz('big');
     S.money += g; spill(g, 0, S.pick); gainPop(g, true); burst(spots[S.pick].x, 18, g); sfx('win'); setTimeout(() => sfx('coin'), 250); save(); hud();
+    if (x2 > 1) stamp('win', '2倍！', '+' + fmt(g) + 'J');
+    after && after();
   };
+  // 広告を見ると2倍。見なかったときは、長く留守にしていたら受け取ったあとに全面広告
+  $('mAd').hidden = !all; $('mAd').disabled = false;
+  $('mAd').onclick = () => { unlockAudio(); $('mAd').disabled = true; $('modal').classList.remove('on'); adReward('back').then(ok => take(ok ? 2 : 1)); };
+  $('mOk').onclick = () => take(1, () => { if (away >= 1200) setTimeout(() => adFull('back'), 900); });
 }
 
 // ================= 大きな1体（100兆から） =================
@@ -1132,7 +1203,7 @@ DZ.font = [
 const DZ_TABS = [['stage', '場所'], ['char', 'キャラ'], ['pose', '配置'], ['coin', 'コイン'], ['orn', '置物'], ['glove', '手袋'], ['cos', '衣装'], ['font', '文字'], ['size', '広さ']];
 const designOpen = () => devOn || S.dz.open;
 let dzTab = null, maxHit = S.money >= MAX_J, maxShown = maxHit;
-function designTab() { const b = $('designBtn'), o = designOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'デザイン' : 'デザイン（まだ開いていません）'); }
+function designTab() { const b = $('designBtn'), o = designOpen(); b.classList.toggle('lock', !o); b.querySelector('span').textContent = o ? 'デザイン' : '？？？'; b.setAttribute('aria-label', o ? 'デザイン' : 'まだ開いていません'); }
 // 初めて札束（10万J）に届いたら開く
 function checkDesignOpen() { if (S.dz.open || S.money < 1e5) return; S.dz.open = true; designTab(); save(); toast('デザインが開きました'); sfx('win'); buzz('win'); }
 // 9999垓に届いた
@@ -2060,10 +2131,12 @@ renderer.setAnimationLoop(() => {
   if (winT > 0) { winT = Math.max(0, winT - dt); const c = $('winChip'), sec = Math.ceil(winT); c.hidden = !winT; if (c.dataset.s != sec) { c.dataset.s = sec; c.textContent = '勝ちっぱなし ' + sec; if (!winT && openSheet === 'shop') renderShop(); } }
   if (started && questOpen() && chDone() > (S.uraCh || 0)) { // 章をクリアしたら、裏ショップに新しい品が並んだことを知らせる
     const was = S.uraCh || 0; S.uraCh = chDone();
-    if ([...URA, ...TIX, ...HSTY].some(x => x.ch > was && x.ch <= S.uraCh)) { S.uraNew = true; toast('裏ショップに新しい品が並びました'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
+    if (!S.uraOn) { S.uraOn = true; S.uraNew = true; toast('裏ショップが開きました'); sfx('win'); buzz('win'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
+    else if ([...URA, ...TIX, ...HSTY].some(x => x.ch > was && x.ch <= S.uraCh)) { S.uraNew = true; toast('裏ショップに新しい品が並びました'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
     save(); }
   if (started && questOpen()) { questT += dt; if (questT >= QUEST_SEC) { questT -= QUEST_SEC; questEarn(); } }
   pulse += dt; if (glow.visible) { beamMat.opacity = 0.42 + 0.18 * Math.sin(pulse * 5); halo.rotation.z += dt; }
+  if ((boostT += dt) > 0.5) { boostT = 0; boostUi(); }
   if (Q.isOpen()) { if (Q.pipOn()) { stepCine(dt); renderPip(); } }
   else { cc = cn = null; controls.update(); clampTarget(); shakeOn(); renderer.render(scene, camera); shakeOff(); }
   Q.frame(dt, cv);

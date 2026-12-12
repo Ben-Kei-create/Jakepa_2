@@ -142,7 +142,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .stabs button{min-height:44px;padding:0 14px;border-radius:12px;background:transparent;color:var(--sub);font:400 20px "DotGothic16",monospace;box-shadow:inset 0 0 0 2px rgba(255,255,255,.12)}
 .stabs button.on{background:rgba(255,210,63,.14);color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
 #tabUra.on{background:rgba(255,58,90,.16);color:#ff8aa0;box-shadow:inset 0 0 0 2px #ff5a7a}
-#tabUra{position:relative}#tabUra.new::after{content:'';position:absolute;top:5px;right:7px;width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px rgba(0,0,0,.25);animation:uraPing 1.2s ease-in-out infinite}
+#tabUra{position:relative}#tabUra.lock{color:rgba(255,255,255,.35);box-shadow:inset 0 0 0 2px rgba(255,255,255,.07);letter-spacing:.1em}#tabUra.new::after{content:'';position:absolute;top:5px;right:7px;width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px rgba(0,0,0,.25);animation:uraPing 1.2s ease-in-out infinite}
 @keyframes uraPing{50%{transform:scale(1.35)}}
 .row.ura{box-shadow:inset 0 0 0 2px rgba(255,90,122,.35)}
 .row .two{display:flex;gap:6px}
@@ -455,6 +455,17 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
 .pose .pad{display:flex;gap:8px;margin-top:6px}
 .pose .pad button{flex:1;min-height:46px;border-radius:12px;border:0;background:rgba(255,255,255,.1);color:#fff;font:700 20px/1 "M PLUS 1p",sans-serif;touch-action:manipulation}
 .pose .pad button:active{background:var(--gold);color:#2a0a3a}
+/* 広告 */
+.modal button.ad{margin-bottom:8px;background:linear-gradient(90deg,#ff3a8a,#ffb03a);color:#fff}
+.chip.adb{border:0;cursor:pointer;color:#fff;background:linear-gradient(90deg,#3a8aff,#a03aff);box-shadow:0 0 0 2px rgba(255,255,255,.25);pointer-events:auto}
+.chip.adb.on{background:linear-gradient(90deg,#ff3a8a,#ffb03a);box-shadow:0 0 0 2px #fff27a;cursor:default}
+.chip.adb:disabled{opacity:1}
+.adview{position:fixed;inset:0;z-index:999;background:#0b0618;display:flex;align-items:center;justify-content:center}
+.adview .adtag{position:absolute;top:calc(14px + env(safe-area-inset-top));left:16px;font:400 16px "DotGothic16",monospace;color:#8a7ab0;border:1px solid #4a3a70;border-radius:6px;padding:2px 8px}
+.adview .adbox{width:min(78vw,420px);aspect-ratio:9/14;border-radius:18px;background:repeating-linear-gradient(45deg,#1c1236 0 18px,#22183f 18px 36px);display:flex;align-items:center;justify-content:center;font:400 64px "DotGothic16",monospace;color:#3d2e66}
+.adview .adsec{position:absolute;top:calc(12px + env(safe-area-inset-top));right:18px;font:400 22px "DotGothic16",monospace;color:#c9b8f0}
+.adview .adx{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;width:48px;height:48px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:26px}
+.qresult button.ad{background:linear-gradient(90deg,#ff3a8a,#ffb03a);color:#fff}
 </style>
 </head>
 <body>
@@ -464,7 +475,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
 <header class="hud" id="hud">
   <div class="wallet"><small>ジャーマネ</small><div class="num"><span id="money">0</span><i>J</i></div><div class="plus" id="plus" aria-live="polite"></div><div class="top" id="topTier"></div><div class="rank" id="rank"><b>Lv<span id="rankLv">1</span></b><i><u id="xpBar"></u></i></div></div>
   <div class="mults" id="mults">
-    <div class="row2"><div class="chip" id="multChip">連勝 <em id="mult">×1.0</em></div><div class="chip aiko" id="aikoChip" hidden>あいこ ×2</div><div class="chip win" id="winChip" hidden></div><div class="chip fev" id="fevChip" hidden></div></div>
+    <div class="row2"><div class="chip" id="multChip">連勝 <em id="mult">×1.0</em></div><div class="chip aiko" id="aikoChip" hidden>あいこ ×2</div><div class="chip win" id="winChip" hidden></div><div class="chip fev" id="fevChip" hidden></div><button class="chip adb" id="adBoost" hidden aria-label="広告を見て5分間2倍">▶ ×2</button></div>
     <small id="streak"></small>
   </div>
 </header>
@@ -491,8 +502,8 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
   <nav class="bar five" aria-label="メニュー">
     <button class="tab" id="shopBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>ショップ</span><span class="badge" id="shopBadge"></span></button>
     <button class="tab lock" id="missionBtn" aria-label="ミッション（まだ開いていません）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg><span>ミッション</span><span class="badge" id="msBadge"></span><svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
-    <button class="tab lock" id="questBtn" aria-label="クエスト（まだ開いていません）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg><span>クエスト</span><svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
-    <button class="tab lock" id="designBtn" aria-label="デザイン（まだ開いていません）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.4-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.6-9-7.6z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></svg><span>デザイン</span><svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+    <button class="tab lock" id="questBtn" aria-label="まだ開いていません"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg><span>？？？</span><svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+    <button class="tab lock" id="designBtn" aria-label="まだ開いていません"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.4-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.6-9-7.6z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></svg><span>？？？</span><svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
     <button class="tab" id="setBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>設定</span></button>
   </nav>
 </footer>
@@ -513,7 +524,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
       <div class="qbub h" id="qBubH"></div><div class="qbub f" id="qBubF"></div>
       <div class="qcall" id="qCall"></div>
       <div class="qvs" id="qVs" hidden></div>
-      <div class="qresult" id="qResult" hidden><h3 id="qRTitle"></h3><div class="lines" id="qRLines"></div><div class="btns"><button id="qRMap">地図へ</button><button class="go" id="qRNext">つぎへ</button></div></div>
+      <div class="qresult" id="qResult" hidden><h3 id="qRTitle"></h3><div class="lines" id="qRLines"></div><div class="btns"><button id="qRMap">地図へ</button><button class="go" id="qRNext">つぎへ</button></div><button class="ad" id="qRAd" hidden>▶ 続きから</button></div>
     </div>
     <div class="qtalk off" id="qTalk"><span class="who" id="qWho"></span><p id="qSay"></p><button class="skip" id="qSkip" hidden>スキップ</button><i class="more">▼</i></div>
     <div class="qhands" id="qHands"><button data-h="rock" disabled>✊<span>グー</span></button><button data-h="scissors" disabled>✌️<span>チョキ</span></button><button data-h="paper" disabled>🖐️<span>パー</span></button></div>
@@ -545,6 +556,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
     <button id="pileBtn">積もるお金の演出<span id="pileState">オン</span></button>
     <button id="callBtn">掛け声の文字<span id="callState">表示</span></button>
     <button id="pipBtn">クエスト中のワイプ<span id="pipState">表示</span></button>
+    <button id="adBtn">全面広告<span id="adState">あり</span></button>
     <button id="handsBtn">グー・チョキ・パーの札<span id="handsState">表示</span></button>
     <button id="tutBtn">遊び方のヒントをもう一度<span>›</span></button>
     <button class="danger" id="wipeBtn">データを消して最初から<span id="wipeState"></span></button>
@@ -567,7 +579,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
   <p class="note">勝つと思うキャラか、下のグー・チョキ・パーの札をタップして選びます。2本指でつまむと、引いて舞台全体を見られます。ドラッグで視点を回せます。</p>
 </section>
 <input type="checkbox" switch id="hap" aria-hidden="true" tabindex="-1" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"><label for="hap" id="hapL" aria-hidden="true" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"></label>
-<div class="modal" id="modal"><div class="box"><h2 id="mTitle"></h2><p id="mText"></p><div class="big" id="mBig"></div><button id="mOk">受け取る</button></div></div>
+<div class="modal" id="modal"><div class="box"><h2 id="mTitle"></h2><p id="mText"></p><div class="big" id="mBig"></div><button class="ad" id="mAd" hidden>▶ 2倍で受け取る</button><button id="mOk">受け取る</button></div></div>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 <script type="module" src="./game.js"></script>

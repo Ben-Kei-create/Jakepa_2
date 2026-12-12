@@ -1,4 +1,4 @@
-// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.18.0
+// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.19.0
 // game.js から api を受け取って動く。全120ステージ＝12章×10。いま遊べるのは第1章「いえ」から第6章「日本制覇・東」まで
 const $ = id => document.getElementById(id);
 const HANDS = ['rock', 'scissors', 'paper'];
@@ -4370,7 +4370,7 @@ export function questInit(api) {
     open = true; pipOff = false; $('questView').classList.add('on'); $('questView').setAttribute('aria-hidden', 'false');
     chap = Math.min(chap, playableChap()); toMap(); pipState();
   }
-  function hide() { open = false; st = null; $('questView').classList.remove('on'); $('questView').setAttribute('aria-hidden', 'true'); talkEnd(); }
+  function hide() { const was = open; open = false; st = null; if (was) api.ad?.closed?.(); $('questView').classList.remove('on'); $('questView').setAttribute('aria-hidden', 'true'); talkEnd(); }
   const playableChap = () => Math.min(Math.floor(Q().clear / STAGES_PER), CHAPTERS.length - 1);
   function pipState() { pip.hidden = !open || !api.S.pip || pipOff; $('questView').classList.toggle('pip', !pip.hidden); }
 
@@ -4540,6 +4540,8 @@ export function questInit(api) {
   function lose() {
     bubbleClear(); talk([st.S.lose], () => result(false, []));
   }
+  // 広告を見たら、HPを満タンにして同じ相手と続きから
+  function revive() { $('qResult').hidden = true; st.hp = st.max; st.over = false; st.fx.h.fl = 0; call('ふっかつ', 'ko'); flash('gold'); api.sfx('win', true); api.buzz('win'); at(0.6, next); }
   function result(ok, lines) {
     hands(false); const r = $('qResult'); r.hidden = false; r.classList.toggle('lose', !ok);
     $('qRTitle').textContent = ok ? (st.S.boss ? (st.c === CHAPTERS.length - 1 ? 'ぜんぶクリア！' : '第' + (st.c + 1) + '章 クリア！') : 'クリア！') : 'まけた……';
@@ -4548,8 +4550,14 @@ export function questInit(api) {
     const nx = st.i + 1 < STAGES_PER ? [st.c, st.i + 1] : [st.c + 1, 0], hasNext = ok && st.S && CHAPTERS[nx[0]]?.stages?.[nx[1]];
     if (hasNext) chap = nx[0];
     $('qRNext').hidden = !(hasNext || !ok); $('qRNext').textContent = ok ? 'つぎへ' : 'もう一回';
-    $('qRNext').onclick = () => { api.sfx('tap', true); if (ok) start(nx[0], nx[1]); else start(st.c, st.i); };
-    $('qRMap').onclick = () => { api.sfx('tap', true); toMap(); };
+    // 面が終わった区切りで全面広告（何面かに1回・章の最後）。負けたら広告を見て、その場で続きから
+    const c0 = st.c, i0 = st.i, boss = ok && !!st.S.boss; let adGo = false;
+    const after = f => { if (adGo) return; adGo = true; api.sfx('tap', true); (api.ad ? api.ad.quest(boss) : Promise.resolve()).then(() => { adGo = false; if (open) f(); }); };
+    $('qRNext').onclick = () => after(() => ok ? start(nx[0], nx[1]) : start(c0, i0));
+    $('qRMap').onclick = () => after(toMap);
+    $('qRAd').hidden = ok || !api.ad; $('qRAd').disabled = false;
+    $('qRAd').onclick = () => { if (adGo || !st) return; adGo = true; $('qRAd').disabled = true; api.sfx('tap', true);
+      api.ad.reward('retry').then(got => { adGo = false; $('qRAd').disabled = false; if (got && st && open) revive(); }); };
     (hasNext || !ok ? $('qRNext') : $('qRMap')).focus?.({preventScroll: true});
   }
 
