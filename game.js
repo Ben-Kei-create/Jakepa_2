@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.11.0
+// ジャン・マネー 試作 v0.12.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -18,7 +18,7 @@ function fmt(n) {
 // ================= セーブ =================
 const KEY = 'janmoney.v1';
 // pick は初めからジャン。どちらも選んでいない状態は作らない
-const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 10, up: {}, sound: true, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, autoOff: false, xp: 0, rank: 1, chests: [], lb: {last: 0, n: 0}, dly: null};
+const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 10, up: {}, sound: true, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, autoOff: false, xp: 0, rank: 1, chests: [], dly: null};
 let hadSave = false;
 // ジャーマネの最大は9999垓。それより上は増えない
 const MAX_J = 9999e20;
@@ -1771,7 +1771,7 @@ function applyCos(c) {
   if (k === 'cNone') return; const {node, bb} = bodyBox(c); c.cos = makeCos(k, bb); node.add(c.cos);
 }
 
-// ================= ドキドキ：フィーバー・チャンス・ランク・宝箱・ミッション・ログインボーナス・はじめての大台 =================
+// ================= ドキドキ：フィーバー・チャンス・ランク・宝箱・ミッション・はじめての大台 =================
 let devDay = 0;
 const DAY = (o = 0) => { const d = new Date(Date.now() + (devDay + o) * 864e5); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 // ---- 見出しの帯（重なるときは順番に出す） ----
@@ -1912,7 +1912,6 @@ function renderMs() {
   const all = L.every(m => m.got);
   h += `<div class="row ms all${S.dly.all ? ' got' : all ? ' ok' : ''}"><div><h3>${ci(2)}ぜんぶ達成</h3><p>${gotN} / ${L.length}</p><div class="pg"><u style="width:${gotN / L.length * 100}%"></u></div></div>` +
     (S.dly.all ? '<button class="buy max" disabled>済み</button>' : `<button class="buy claim" data-mi="all" ${all ? '' : 'disabled'}>受け取る</button>`) + '</div>';
-  h += `<div class="lbmini">${lbCells()}</div>`;
   $('msList').innerHTML = h;
 }
 $('msList').addEventListener('click', e => {
@@ -1923,18 +1922,6 @@ $('msList').addEventListener('click', e => {
 });
 function msTab() { const b = $('missionBtn'), o = msOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'ミッション' : 'ミッション（まだ開いていません）'); msBadge(); }
 $('missionBtn').addEventListener('click', () => { sfx('tap'); if (!msOpen()) { toast('ミッションはまだ開いていません'); return; } renderMs(); sheet('missions'); });
-// ---- ログインボーナス：1日1回。7日目は金の宝箱 ----
-const lbR = n => n === 7 ? 2 : n >= 4 ? 1 : 0;
-function lbCells(today) {
-  return Array.from({length: 7}, (_, i) => { const d = i + 1, done = d < S.lb.n || (d === S.lb.n && S.lb.last === DAY());
-    return `<div class="${d === 7 ? 'd7 ' : ''}${done ? 'done ' : ''}${today === d ? 'today' : ''}">${ci(lbR(d))}<span>${d}日目</span></div>`; }).join('');
-}
-let lbOn = false;
-function lbShow() {
-  S.lb.n = S.lb.n % 7 + 1; S.lb.last = DAY(); save(); lbOn = true;
-  $('lbDays').innerHTML = lbCells(S.lb.n); $('lbx').classList.add('on'); sfx('pop');
-}
-$('lbOk').addEventListener('click', () => { if (!lbOn) return; lbOn = false; $('lbx').classList.remove('on'); chestAdd(lbR(S.lb.n)); sfx('buy'); buzz('win'); save(); pumpT = -0.4; });
 // ---- はじめての大台 ----
 const MSL = [[1e4, '1万'], [1e8, '1億'], [1e12, '1兆'], [1e16, '1京'], [1e20, '1垓']];
 function msCheck() {
@@ -1942,23 +1929,22 @@ function msCheck() {
   while (S.ms < MSL.length && S.money >= MSL[S.ms][0]) hit = MSL[S.ms++];
   if (hit) { banner(`はじめての${hit[1]}！`, 'ms'); rainFx(hit[0] / 10); setTimeout(() => sfx('jp'), 150); buzz('big'); chestAdd(2); save(); }
 }
-// ---- 出す順番：おかえり→ログインボーナス→宝箱。シートや別の画面が開いている間は待つ ----
+// ---- 出す順番：おかえり→宝箱。シートや別の画面が開いている間は待つ ----
 let pumpT = 0, msWas = false;
-const busyUi = () => !started || $('modal').classList.contains('on') || lbOn || cst || openSheet || (Q && Q.isOpen()) || $('coach').classList.contains('on');
+const busyUi = () => !started || $('modal').classList.contains('on') || cst || openSheet || (Q && Q.isOpen()) || $('coach').classList.contains('on');
 function stepDopa(dt) {
   pumpT += dt; if (pumpT < 0.5) return; pumpT = 0;
   if (!S.dly || S.dly.d !== DAY()) { if (msOpen()) dlyRoll(); }
   const mo = msOpen(); if (mo !== msWas) { if (mo && msWas !== null && started && S.rounds >= 5 && !devOn) { toast('ミッションが開きました'); sfx('win'); } msWas = mo; msTab(); if (mo) dlyRoll(); }
   if (busyUi()) return;
-  if (msOpen() && S.lb.last !== DAY()) { lbShow(); return; }
   if (S.chests.length) chestShow(S.chests[0]);
 }
 function dopaInit() {
-  S.xp = S.xp || 0; S.rank = S.rank || 1; S.chests = [...(S.chests || [])]; S.lb = {last: 0, n: 0, ...(S.lb || {})};
+  S.xp = S.xp || 0; S.rank = S.rank || 1; S.chests = [...(S.chests || [])]; delete S.lb;
   if (S.ms == null) S.ms = MSL.filter(m => S.money >= m[0]).length;
   msWas = msOpen(); fevShown = fevLv(); fevApply(true); rankUi(); msTab(); if (msOpen()) dlyRoll();
 }
-function dopaReset() { S.xp = 0; S.rank = 1; S.chests = []; S.lb = {last: 0, n: 0}; S.dly = null; S.ms = 0; chanceOff(); fevShown = 0; fevApply(true); rankUi(); msWas = false; msTab(); }
+function dopaReset() { S.xp = 0; S.rank = 1; S.chests = []; S.dly = null; S.ms = 0; chanceOff(); fevShown = 0; fevApply(true); rankUi(); msWas = false; msTab(); }
 
 // ================= ループ =================
 const clock = new THREE.Clock();

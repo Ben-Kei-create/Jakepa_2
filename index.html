@@ -384,7 +384,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .jp .reel b{height:72px;flex:none;display:grid;place-items:center;font:400 46px/1 "DotGothic16",monospace;color:#d8262e}
 @keyframes jpreel{0%{transform:translateY(0)}100%{transform:translateY(-504px)}}
 @media (prefers-reduced-motion:reduce){.jp .d,.jp .fx{animation:none}}
-/* v0.11 ドキドキ：ランク・フィーバー・チャンス・帯・宝箱・ログインボーナス・ミッション */
+/* v0.11 ドキドキ：ランク・フィーバー・チャンス・帯・宝箱・ミッション */
 .wallet .rank{display:flex;align-items:center;gap:6px;margin-top:3px}
 .wallet .rank b{font:400 12px/1 "DotGothic16",monospace;color:#9ff0ff;white-space:nowrap;display:inline-block}
 .wallet .rank i{flex:1;height:6px;min-width:80px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;position:relative}
@@ -463,21 +463,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
 .cres #cLines div{font:400 22px "DotGothic16",monospace;color:var(--gold);margin:4px 0;text-shadow:2px 2px 0 #3a0a1a}
 .cres #cLines div:first-child{font-size:32px}
 .cres button{width:100%;min-height:54px;margin-top:14px;background:var(--gold);color:#2a1650;font-size:18px}
-.lbx{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:rgba(5,0,15,.65);padding:24px}
-.lbx.on{display:grid}
-.lbx .box{width:min(340px,100%);background:#22103f;border-radius:20px;padding:18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6);animation:pop .25s ease-out}
-.lbx h2{margin:0 0 12px;font:400 22px "DotGothic16",monospace;color:var(--gold)}
-.days,.lbmini{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.days{margin-bottom:14px}
-.lbmini{margin-top:6px;opacity:.85}
-.days div,.lbmini div{position:relative;min-height:62px;border-radius:10px;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;font:400 12px "DotGothic16",monospace;color:var(--sub)}
-.days div.d7,.lbmini div.d7{grid-column:span 2;background:linear-gradient(135deg,#5a2a9a,#2a1650);box-shadow:inset 0 0 0 2px var(--gold)}
-.days div.done::after,.lbmini div.done::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:3px solid #ff4a5a;border-radius:50%;opacity:.85}
-.days div.today::after{animation:lbStamp .55s .3s ease-out both}
-@keyframes lbStamp{0%{opacity:0;transform:scale(2.4) rotate(-20deg)}70%{opacity:1;transform:scale(.9) rotate(4deg)}100%{opacity:.85;transform:scale(1) rotate(0)}}
-.lbx button{width:100%;min-height:54px;background:var(--gold);color:#2a1650;font-size:18px}
 .ci{display:inline-block;width:20px;height:16px;border-radius:6px 6px 3px 3px;background:#c47a3c;box-shadow:inset 0 -4px 0 rgba(0,0,0,.3),inset 0 0 0 2px rgba(255,255,255,.3);vertical-align:-2px;margin-right:6px}
-.days .ci,.lbmini .ci{margin:0 0 4px}
 .ci.r1{background:#dfe8f5}.ci.r2{background:#ffd23f}.ci.r3{background:linear-gradient(90deg,#f55,#fd4,#4cf,#b5f)}
 .row.ms .pg{height:6px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:6px;overflow:hidden}
 .row.ms .pg u{display:block;height:100%;background:linear-gradient(90deg,#3af0ff,#a6ff6a);border-radius:3px;transition:width .4s}
@@ -598,7 +584,6 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
   <p class="note">勝つと思うキャラか、下のグー・チョキ・パーの札をタップして選びます。2本指でつまむと、引いて舞台全体を見られます。ドラッグで視点を回せます。</p>
 </section>
 <input type="checkbox" switch id="hap" aria-hidden="true" tabindex="-1" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"><label for="hap" id="hapL" aria-hidden="true" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"></label>
-<div class="lbx" id="lbx"><div class="box"><h2>ログインボーナス</h2><div class="days" id="lbDays"></div><button id="lbOk">受け取る</button></div></div>
 <div class="chestx" id="chestx" aria-hidden="true"><div class="flash" id="cflash"></div><div class="cwrap"><div class="rays"></div><div class="cup" id="cup"></div><div class="cbox" id="cbox" role="button" tabindex="0" aria-label="宝箱をたたく"><i class="body"></i><i class="lid"></i><i class="lock"></i></div><div class="ctap">TAP!</div><div class="cres"><h2 id="cName"></h2><div id="cLines"></div><button id="cOk">受け取る</button></div></div></div>
 <div class="modal" id="modal"><div class="box"><h2 id="mTitle"></h2><p id="mText"></p><div class="big" id="mBig"></div><button id="mOk">受け取る</button></div></div>
 
