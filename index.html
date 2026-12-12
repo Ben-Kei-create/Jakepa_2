@@ -32,6 +32,9 @@ body{background:radial-gradient(120% 70% at 50% 40%,#4a1f8c 0%,#2a1250 45%,var(-
 .load b{display:block;font-size:34px;color:var(--gold);text-shadow:3px 3px 0 #7a1a2a;margin-bottom:8px;text-align:center;font-weight:400}
 
 /* 上：財布と倍率 */
+.camReset{position:fixed;top:calc(var(--st) + 12px);right:12px;z-index:6;width:42px;height:42px;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(14,6,30,.45);color:#fff;opacity:.55;transition:opacity .2s}
+.camReset:active{opacity:.9}.camReset[hidden]{display:none}
+.camReset svg{width:22px;height:22px}
 .hud{position:fixed;left:0;right:0;top:0;padding:calc(var(--st) + 10px) 12px 0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:5}
 .wallet{position:relative;text-align:center;min-width:150px;background:rgba(14,6,30,.55);border-radius:16px;padding:5px 18px 7px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .wallet small,.mults small{display:block;font-size:11px;color:var(--sub);letter-spacing:.04em}
@@ -65,10 +68,10 @@ body{background:radial-gradient(120% 70% at 50% 40%,#4a1f8c 0%,#2a1250 45%,var(-
 @keyframes bump{0%{transform:scale(1.35)}100%{transform:scale(1)}}
 
 /* 舞台の上の文字 */
-.call{position:fixed;left:0;right:0;top:calc(var(--st) + 22%);text-align:center;pointer-events:none;z-index:4;font:400 clamp(44px,13vw,72px)/1 "DotGothic16",monospace;color:#fff;text-shadow:4px 4px 0 #7a1a2a,0 0 18px rgba(255,210,63,.6)}
+.call{position:fixed;left:0;right:0;top:var(--laneS,calc(var(--st) + 22%));text-align:center;pointer-events:none;z-index:4;font:400 clamp(44px,13vw,72px)/1 "DotGothic16",monospace;color:#fff;text-shadow:4px 4px 0 #7a1a2a,0 0 18px rgba(255,210,63,.6)}
 .call.pop{animation:pop .22s ease-out}
 @keyframes pop{0%{transform:scale(1.5);opacity:.3}100%{transform:scale(1);opacity:1}}
-.stamp{position:fixed;left:0;right:0;top:calc(var(--st) + 30%);text-align:center;pointer-events:none;z-index:6;opacity:0}
+.stamp{position:fixed;left:0;right:0;top:var(--laneS,calc(var(--st) + 30%));text-align:center;pointer-events:none;z-index:6;opacity:0}
 .stamp b{display:inline-block;font:400 clamp(46px,14vw,76px)/1 "DotGothic16",monospace;padding:6px 18px 10px;border-radius:14px}
 .stamp small{display:block;font:400 22px "DotGothic16",monospace;margin-top:6px}
 .stamp.win b{color:var(--gold);text-shadow:4px 4px 0 #7a1a2a,0 0 24px rgba(255,210,63,.9)}
@@ -79,7 +82,7 @@ body{background:radial-gradient(120% 70% at 50% 40%,#4a1f8c 0%,#2a1250 45%,var(-
 .stamp.lose.go{animation:stampLose 1.25s ease-out forwards}
 @keyframes stamp{0%{opacity:0;transform:scale(1.8)}14%{opacity:1;transform:scale(.94)}22%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
 @keyframes stampLose{0%{opacity:0;transform:translateY(-10px)}14%{opacity:1;transform:translateY(0)}20%{transform:translateX(-6px)}26%{transform:translateX(6px)}32%{transform:translateX(0)}78%{opacity:1}100%{opacity:0}}
-.toast{position:fixed;left:50%;top:calc(var(--st) + 96px);transform:translateX(-50%);z-index:7;max-width:92vw;text-align:center;font:400 16px/1.3 "DotGothic16",monospace;color:var(--gold);background:rgba(14,6,30,.8);border-radius:10px;padding:8px 14px;opacity:0;pointer-events:none}
+.toast{position:fixed;left:50%;top:var(--laneT,calc(var(--st) + 96px));transform:translateX(-50%);z-index:7;max-width:92vw;text-align:center;font:400 16px/1.3 "DotGothic16",monospace;color:var(--gold);background:rgba(14,6,30,.8);border-radius:10px;padding:8px 14px;opacity:0;pointer-events:none}
 .toast.go{animation:tst 2.2s ease-out}
 @keyframes tst{0%{opacity:0;transform:translate(-50%,8px)}10%{opacity:1;transform:translate(-50%,0)}82%{opacity:1}100%{opacity:0}}
 
@@ -97,10 +100,11 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .hand:active{transform:translateY(2px)}
 .hand:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .hand.sel{box-shadow:inset 0 -4px 0 rgba(0,0,0,.35),0 0 0 2px var(--gold)}
-.hand .ic{display:inline-block;font-size:46px;line-height:1;filter:drop-shadow(2px 3px 0 rgba(0,0,0,.35))}
+.hand .ic{display:inline-block;font-size:38px;line-height:1;filter:drop-shadow(2px 3px 0 rgba(0,0,0,.35))}
 .hand.m .ic{transform:scaleX(-1)}
 .hand .lb{font:400 22px/1 "DotGothic16",monospace;min-width:3.2em;text-align:center}
-.hand .who{position:absolute;left:10px;top:6px;font-size:11px;opacity:.75}
+.hand .who{position:absolute;left:10px;top:4px;font-size:11px;line-height:1;opacity:.75;white-space:nowrap}
+.hand{padding-top:14px;box-sizing:border-box}
 .hand.m .who{left:auto;right:10px}
 .hand.wait .ic{opacity:.5}.hand.wait .lb{color:var(--sub)}
 .hand.show .ic{animation:handPop .28s ease-out}
@@ -112,6 +116,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .hand.lose{opacity:.5}
 .hand.sel::after{content:"選択中";position:absolute;top:-10px;left:50%;transform:translateX(-50%);font:800 11px "M PLUS 1p",sans-serif;background:var(--gold);color:#2a1650;border-radius:20px;padding:2px 8px}
 .vs{font:400 18px "DotGothic16",monospace;color:var(--sub)}
+body.noTend .tendrow,body.noMults #multChip,body.noMults #streak,body.noRank #rank{display:none!important}
 .tendrow{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
 .tendrow>span{font-size:12px;color:var(--sub);line-height:1.2;text-align:center;width:4.6em}
 .bar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -150,7 +155,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .buy.use{background:#ff5a7a;color:#fff}
 .row.ura.auto.on{box-shadow:inset 0 0 0 2px #ff5a7a}.row.ura.auto .buy{min-width:84px}
 .chip.win{background:linear-gradient(180deg,#ff5a7a,#b0204a);color:#fff;box-shadow:0 0 0 2px #fff27a}
-.list{overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}
+.list{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;min-height:0;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}
 .row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:var(--panel);border-radius:14px;padding:10px 10px 10px 14px}
 .row h3{margin:0;font-size:16px}
 .row h3 span{font-size:12px;color:var(--sub);font-weight:500;margin-left:6px}
@@ -172,6 +177,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .row.locked.next h3{color:var(--ink)}
 .more{margin:6px 0 2px;text-align:center;font-size:13px;color:var(--sub)}
 .row .sw{display:inline-block;width:20px;height:20px;border-radius:6px;vertical-align:-4px;margin-right:10px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.row .sw.q{background:#2a1a44;color:#c9a8ff;font:700 14px/20px inherit;text-align:center;font-style:normal}
+.row.sec h3{letter-spacing:.12em;color:#d8c4ff}
 .row .sw.coin{border-radius:50%}
 #shopList .sub{font:400 13px "DotGothic16",monospace;color:var(--sub);padding:12px 4px 4px;letter-spacing:.05em}
 .row .sw.ch{border-radius:50%;box-shadow:0 0 0 3px var(--side)}.row .sw.ch.L{--side:#e8343a}.row .sw.ch.R{--side:#2f6fe0}
@@ -189,17 +196,28 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .row.flash{animation:flash .5s ease-out}
 @keyframes flash{0%{background:#6b4a10}100%{background:var(--panel)}}
 .note{font-size:12px;color:var(--sub);margin:8px 2px 0}
-.set{display:flex;flex-direction:column;gap:8px}
+.set{display:flex;flex-direction:column;gap:8px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;min-height:0;flex:1 1 auto;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.set>*{flex-shrink:0}
 .devgate{display:flex;gap:8px;margin:10px 0}
 .devgate input{flex:1;min-height:48px;border-radius:12px;border:2px solid #6b4bb8;background:#1a0f33;color:#fff;font:400 20px "DotGothic16",monospace;padding:0 12px;letter-spacing:.3em}
 .devgate button{min-height:48px;padding:0 18px}
 .set.dev{margin-top:10px;border:2px dashed #ffb057;border-radius:14px;padding:8px}
 .set.dev .devh{margin:2px 4px 6px;color:#ffb057;font-size:12px;letter-spacing:.1em}
+.set button[hidden]{display:none}
 .set button{min-height:52px;text-align:left;padding:0 16px;display:flex;justify-content:space-between;align-items:center}
 .set button.danger{color:#ff9aa0}
 .set button.danger.arm{background:#7a1a22;color:#fff}
 
 /* ヒント */
+/* フキダシ：キャラがしゃべる。上の財布のすぐ下の段だけに出して、ほかの文字と重ねない */
+.bub{position:fixed;top:var(--laneB,120px);left:0;z-index:7;pointer-events:none;max-width:calc(100vw - 16px);padding:6px 13px 7px;border-radius:16px;background:#fff;color:#2a1650;font:800 15px/1.3 "M PLUS 1p",sans-serif;box-shadow:0 3px 0 rgba(0,0,0,.35),inset 0 0 0 2px var(--bc,#ff6a6a);opacity:0;transform:translateY(8px) scale(.85);transform-origin:var(--tx,50%) 100%;transition:opacity .14s,transform .2s cubic-bezier(.3,1.7,.5,1)}
+.bub.on{opacity:1;transform:none}
+.bub b{display:block;font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bub::after{content:"";position:absolute;top:calc(100% - 1px);left:var(--tx,50%);margin-left:-7px;border:7px solid transparent;border-top-color:#fff}
+.bub.mane{--bc:#5a8cff}.bub.pon{--bc:#3ad08a}
+.bub.ann{background:#fff7d0}.bub.ann::after{border-top-color:#fff7d0}
+.mults small:not(:empty){display:inline-block;margin-top:2px;padding:1px 9px;border-radius:9px;background:rgba(14,6,30,.6)}
+@media (prefers-reduced-motion:reduce){.bub{transition:opacity .14s}}
 .coach{position:fixed;left:16px;right:16px;z-index:8;background:#fff7e6;color:#2a1650;border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.5;box-shadow:0 8px 30px rgba(0,0,0,.45);display:none}
 .coach.on{display:block;animation:pop .25s ease-out}
 .coach::after{content:"";position:absolute;width:16px;height:16px;background:#fff7e6;transform:rotate(45deg);bottom:-7px;left:var(--ax,50%);margin-left:-8px}
@@ -414,7 +432,7 @@ body[data-fev="1"] .wallet .num,body[data-fev="2"] .wallet .num,body[data-fev="3
 body.chance .chancefx{opacity:1}
 body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transparent 28%,rgba(140,0,20,.72) 100%);animation:gekiPulse .32s ease-in-out infinite}
 @keyframes gekiPulse{50%{opacity:.55}}
-.bnr{position:fixed;left:0;right:0;top:calc(var(--st) + 50%);text-align:center;pointer-events:none;z-index:6;opacity:0}
+.bnr{position:fixed;left:0;right:0;top:var(--laneN,calc(var(--st) + 50%));text-align:center;pointer-events:none;z-index:6;opacity:0}
 .bnr b{display:inline-block;font:400 clamp(34px,10vw,56px)/1 "DotGothic16",monospace;padding:6px 16px 8px;color:#fff;font-weight:400;text-shadow:3px 3px 0 #5a0a3a,0 0 20px rgba(255,90,170,.9);white-space:nowrap}
 .bnr.go{animation:bnr 1.3s ease-out forwards}
 @keyframes bnr{0%{opacity:0;transform:translateX(-45vw) skewX(-14deg)}12%{opacity:1;transform:translateX(3vw) skewX(-14deg)}20%{transform:translateX(0) skewX(-8deg)}80%{opacity:1;transform:translateX(0) skewX(-8deg)}100%{opacity:0;transform:translateX(45vw) skewX(-14deg)}}
@@ -473,6 +491,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
 <canvas id="cv"></canvas>
 <div class="load" id="load"><div><b>ジャン・マネー</b>読み込み中…</div></div>
 
+<button class="camReset" id="camReset" hidden aria-label="視点を元に戻す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
 <header class="hud" id="hud">
   <div class="wallet"><small>ジャーマネ</small><div class="num"><span id="money">0</span><i>J</i></div><div class="plus" id="plus" aria-live="polite"></div><div class="top" id="topTier"></div><div class="rank" id="rank"><b>Lv<span id="rankLv">1</span></b><i><u id="xpBar"></u></i></div></div>
   <div class="mults" id="mults">
@@ -486,6 +505,7 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
 <div class="bnr" id="bnr" aria-live="polite"><b></b></div>
 <div class="stamp" id="stamp"><b></b><small></small></div>
 <div class="toast" id="toast"></div>
+<div class="bub" id="bub" aria-live="polite"><b></b></div>
 <div class="coach" id="coach"><span id="coachText"></span><button class="ok" id="coachOk">OK</button></div>
 
 <footer class="dock" id="dock">
@@ -560,7 +580,10 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
     <button id="adDayBtn">1日広告なし<span id="adDayState">▶</span></button>
     <button id="noAdsBtn">常に広告なし<span id="noAdsState">300円</span></button>
     <button id="restoreBtn">購入を復元<span>›</span></button>
-    <button id="handsBtn">グー・チョキ・パーの札<span id="handsState">表示</span></button>
+    <button id="handsBtn" hidden>手の札<span id="handsState">表示</span></button>
+    <button id="tendBtn" hidden>出し方の札<span>表示</span></button>
+    <button id="multsBtn" hidden>連勝の札<span>表示</span></button>
+    <button id="rankBtn" hidden>ランクのバー<span>表示</span></button>
     <button id="tutBtn">遊び方のヒントをもう一度<span>›</span></button>
     <button class="danger" id="wipeBtn">データを消して最初から<span id="wipeState"></span></button>
   </div>
