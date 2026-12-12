@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.25.0
+// ジャン・マネー 試作 v0.25.1
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -25,7 +25,7 @@ const MAX_J = 9999e20;
 let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; if (!s.lv100) o.lv100 = 0; if (!s.spd100) o.spd100 = 0; /* 前の保存は段の置きかえをする */ o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
 const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1', font: 'fBase', pose: {jan: {dx: 0, dz: 0, ry: 0}, mane: {dx: 0, dz: 0, ry: 0}}});
 S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own, fBase: 1}; if (S.handsUI === false) S.dz.own.uiHands = 1; /* 前の版で札を消していた人は、そのまま消せる */ S.dz.orn = {...S.dz.orn}; S.dz.pose = {jan: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.jan || {})}, mane: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.mane || {})}};
-S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own}; S.taka = {...(S.taka || {})};
+S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own}; S.taka = {...(S.taka || {})}; if (S.ura && S.ura.slot) { S.ura = {...S.ura, tower: 1}; delete S.ura.slot; }
 if (!(S.money <= MAX_J)) S.money = Number.isFinite(S.money) ? MAX_J : 0;
 function save() { S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 // 閉じる（裏へ回す）ときに時刻を残し、戻ってきたら必ず「留守の間」の受け取り画面を出す
@@ -106,7 +106,7 @@ const URA = [
   {k: 'skip', name: '演出の短縮', hint: '帯や決着の間を短くする', max: 1, show: v => v ? 'あり' : 'なし', price: () => 8e8, ch: 2, tg: 1},
   {k: 'slow', name: 'ゆったり最速', hint: 'ゆっくり動いて、稼ぎは今の速さのまま', max: 1, show: v => v ? 'あり' : 'なし', price: () => 1e15, ch: 6, tg: 1, lockF: () => !devOn && lv('speed') < 100, lockT: 'じゃんけんの速さLv100で'},
   {k: 'ufo', name: 'UFOキャッチャー', hint: '札束や金をつかんで取る', max: 1, show: v => v ? 'あり' : 'なし', price: () => 3e8, ch: 2, tab: 'asobi'},
-  {k: 'slot', name: 'スロット', hint: '3つそろえる', max: 1, show: v => v ? 'あり' : 'なし', price: () => 4e10, ch: 4, tab: 'asobi'},
+  {k: 'tower', name: '札束タワー', hint: '高く積む', max: 1, show: v => v ? 'あり' : 'なし', price: () => 4e10, ch: 4, tab: 'asobi'},
 ];
 // ---- 自動購入：デザインで買った物の数で強くなる（速さ・使う額・買う物の広さ） ----
 // 段：0個〜／3個〜で鍵も開ける／7個〜で裏ショップの拡張も買う（自動拡張）／12個〜で強化を1回に2つ／18個〜でさらに速い
@@ -199,7 +199,7 @@ function intro(l) {
   let gone = false; const out = () => { if (gone) return; gone = true; ts.forEach(clearTimeout); l.classList.add('out'); setTimeout(() => l.remove(), 350); save(); };
   at(2.7, out); l.addEventListener('pointerdown', () => { unlockAudio(); out(); });
 }
-// ================= 裏ショップのあそび：UFOキャッチャーとスロット =================
+// ================= 裏ショップのあそび：UFOキャッチャーと札束タワー（どちらも腕で決まる。運だけのものは入れない） =================
 // 遊べる回数は2つで共通。3分ごとに1回たまる（最大3回）。ない時は今の稼ぎの80回分で1回（買って遊ぶと少し損、ただの回は得）
 const MINI_GAP = 180, MINI_MAX = 3;
 const miniSync = () => { const m = S.mini || (S.mini = {n: 1, t: Date.now()}); if (m.n >= MINI_MAX) { m.t = Date.now(); return m; }
@@ -209,25 +209,25 @@ const miniWait = () => { const m = miniSync(); return m.n >= MINI_MAX ? 0 : Math
 const miniInfo = () => URA.some(u => u.tab && ul(u.k)) ? `<div class="sub">あそべる回数<span>${miniSync().n}/${MINI_MAX}</span></div>` : '';
 const UFO_P = {bill: {v: 15, p: 0.8, w: 34, h: 16, n: '札束'}, bag: {v: 30, p: 0.68, w: 28, h: 26, n: 'コイン袋'}, bar: {v: 60, p: 0.56, w: 32, h: 14, n: '金の延べ棒'},
   gem: {v: 150, p: 0.44, w: 20, h: 20, n: '宝石'}, cat: {v: 500, p: 0.28, w: 30, h: 32, n: '金の招き猫'}};
-const SLOT_S = ['✊', '✌', '🖐', '💰', '7'];
+const TW_H = 18, TW_W = 120, TW_MAX = 20;
 let mini = null;
 function ufoPile() { const a = [], kinds = ['bill', 'bill', 'bill', 'bag', 'bag', 'bar', 'bar', 'gem', 'cat'];
   for (let i = 0; i < 16; i++) a.push(ufoItem(kinds[Math.floor(Math.random() * kinds.length)])); return a; }
 function ufoItem(t) { const d = UFO_P[t]; return {t, x: 90 + Math.random() * 190, y: 392 - d.h / 2 - Math.random() * 46, r: (Math.random() - 0.5) * 0.5}; }
 function miniOpen(k) {
   mini = {k, ph: 'move', x: 100, y: 46, dir: 1, open: 1, held: null, t: 0, msg: '', got: null,
-    pile: k === 'ufo' ? ufoPile() : null, reels: [0, 1, 2].map(() => ({p: Math.random() * 5, v: 0, stop: true})), stopN: 0, fx: []};
+    pile: k === 'ufo' ? ufoPile() : null, tw: null, fx: []};
   $('miniTtl').textContent = URA.find(u => u.k === k).name; $('mini').hidden = false; miniUi(); unlockAudio(); sfx('tap');
   if (!mini.raf) { let last = performance.now(); const f = now => { if (!mini) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; miniStep(dt); miniDraw(); mini.raf = requestAnimationFrame(f); }; mini.raf = requestAnimationFrame(f); }
 }
 function miniClose() { if (!mini) return; cancelAnimationFrame(mini.raf); mini = null; $('mini').hidden = true; save(); hud(); }
 function miniUi() {
-  if (!mini) return; const m = miniSync(), busy = mini.k === 'ufo' ? mini.ph !== 'move' : mini.stopN > 0, w = miniWait();
+  if (!mini) return; const m = miniSync(), busy = mini.k === 'ufo' ? mini.ph !== 'move' : !!mini.tw && mini.tw.ph !== 'swing' && mini.tw.ph !== 'end', w = miniWait();
   $('miniN').textContent = `あと${m.n}回` + (m.n < MINI_MAX && w ? `・${Math.floor(w / 60)}:${String(w % 60).padStart(2, '0')}` : '');
-  const go = $('miniGo'), spinning = mini.k === 'slot' && mini.stopN > 0;
-  if (spinning) { go.textContent = 'とめる'; go.disabled = false; go.dataset.p = ''; }
+  const go = $('miniGo'), spinning = mini.k === 'tower' && mini.tw && mini.tw.ph === 'swing';
+  if (spinning) { go.textContent = 'おとす'; go.disabled = false; go.dataset.p = ''; }
   else if (busy) { go.disabled = true; }
-  else if (m.n > 0) { go.disabled = false; go.textContent = mini.k === 'ufo' ? 'つかむ' : 'まわす'; go.dataset.p = ''; }
+  else if (m.n > 0) { go.disabled = false; go.textContent = mini.k === 'ufo' ? 'つかむ' : 'つみはじめる'; go.dataset.p = ''; }
   else { const p = miniPrice(); go.disabled = have() < p; go.textContent = `1回 ${fmt(p)}J`; go.dataset.p = p; }
   $('miniMsg').textContent = mini.msg;
 }
@@ -235,11 +235,11 @@ function miniPay() { const m = miniSync(); if (m.n > 0) { if (m.n >= MINI_MAX) m
   const p = miniPrice(); if (have() < p) return false; S.money -= p; spend(p); return true; }
 function miniGo() {
   if (!mini) return;
-  if (mini.k === 'slot' && mini.stopN > 0) { const r = mini.reels[3 - mini.stopN]; r.stop = true; r.v = 0; r.p = Math.round(r.p); mini.stopN--; sfx('call'); buzz('tap'); if (!mini.stopN) slotEnd(); miniUi(); return; }
-  if (mini.k === 'ufo' ? mini.ph !== 'move' : false) return;
+  if (mini.k === 'tower' && mini.tw && mini.tw.ph === 'swing') { twDrop(); miniUi(); return; }
+  if (mini.k === 'ufo' ? mini.ph !== 'move' : mini.tw && mini.tw.ph !== 'end') return;
   if (!miniPay()) return; mini.msg = ''; save(); hud();
   if (mini.k === 'ufo') { mini.ph = 'down'; sfx('call'); buzz('tap'); }
-  else { mini.reels.forEach((r, i) => { r.stop = false; r.v = 14 + i * 3; }); mini.stopN = 3; sfx('call'); }
+  else { mini.tw = {stack: [{x: 150, w: TW_W}], cur: {x: 40, w: TW_W, dir: 1}, ph: 'swing', n: 0, perf: 0, combo: 0, cam: 0, bits: [], t: 0}; sfx('call'); }
   miniUi();
 }
 function miniWin(v, name, big) {
@@ -249,7 +249,7 @@ function miniWin(v, name, big) {
 }
 function miniStep(dt) {
   mini.fx = mini.fx.filter(f => (f.t += dt) < 1.6);
-  if (mini.k === 'slot') { mini.reels.forEach(r => { if (!r.stop) r.p = (r.p + r.v * dt) % SLOT_S.length; }); mini.t += dt; if (mini.t > 0.5) { mini.t = 0; miniUi(); } return; }
+  if (mini.k === 'tower') { twStep(dt); mini.t += dt; if (mini.t > 0.5) { mini.t = 0; miniUi(); } return; }
   const m = mini, sp = 95;
   if (m.ph === 'move') { m.x += m.dir * sp * dt; if (m.x > 284) { m.x = 284; m.dir = -1; } if (m.x < 90) { m.x = 90; m.dir = 1; } m.t += dt; if (m.t > 0.5) { m.t = 0; miniUi(); } }
   else if (m.ph === 'down') { // 下にある一番上の品か、床まで
@@ -272,21 +272,54 @@ function miniStep(dt) {
   if (m.fall) { const o = m.fall, d = UFO_P[o.t]; o.vy += 900 * dt; o.y += o.vy * dt; const fl = 392 - d.h / 2 - Math.random() * 4; if (o.y >= fl) { o.y = fl; m.pile.push(o); m.fall = null; } }
   if (m.ph !== 'grab' && m.ph !== 'drop' && m.ph !== 'carry' && !m.held && m.ph !== 'down') m.open = Math.min(1, m.open + dt * 3);
 }
-function slotEnd() {
-  const r = mini.reels.map(x => SLOT_S[Math.round(x.p) % SLOT_S.length]), pr = perRound(), same = r[0] === r[1] && r[1] === r[2];
-  const hands = ['✊', '✌', '🖐'], pair = r[0] === r[1] || r[1] === r[2] || r[0] === r[2];
-  if (same && r[0] === '7') miniWin(pr * 1000, '777', true);
-  else if (same && r[0] === '💰') miniWin(pr * 300, 'お金そろい', true);
-  else if (same) miniWin(pr * 100, '手そろい', false);
-  else if (hands.every(h => r.includes(h))) miniWin(pr * 40, 'あいこ', false);
-  else if (pair) miniWin(pr * 15, 'ふたつ', false);
-  else { mini.msg = 'はずれ'; sfx('lose'); }
-  save();
+// 札束タワー：左右に動く札束を、下の札束にぴったり重ねる。はみ出た分は落ちて細くなる。ずれたら終わり
+const twSpeed = n => 110 + n * 11;
+const twPay = (n, perf) => Math.floor(6 * n + 0.6 * n * n + 10 * perf);
+function twDrop() {
+  const t = mini.tw, top = t.stack[t.stack.length - 1], c = t.cur, dx = c.x - top.x;
+  if (Math.abs(dx) <= 4) { c.x = top.x; t.perf++; t.combo++; sfx(t.combo >= 3 ? 'rup' : 'coin'); buzz('win'); if (t.combo >= 3) c.w = Math.min(TW_W, c.w + 6); t.flash = 0.3; }
+  else { const l = Math.max(c.x - c.w / 2, top.x - top.w / 2), r = Math.min(c.x + c.w / 2, top.x + top.w / 2), ov = r - l; t.combo = 0;
+    if (ov <= 2) { t.bits.push({x: c.x, w: c.w, y: t.stack.length, vy: 0, dy: 0, r: 0}); t.ph = 'fall'; t.t = 0; sfx('lose'); buzz('tap'); return; }
+    const cutX = dx > 0 ? r + (c.w - ov) / 2 : l - (c.w - ov) / 2; t.bits.push({x: cutX, w: c.w - ov, y: t.stack.length, vy: 0, dy: 0, r: 0}); c.x = (l + r) / 2; c.w = ov; sfx('tap'); buzz('tap'); }
+  t.stack.push({x: c.x, w: c.w}); t.n++;
+  if (t.n >= TW_MAX) { t.ph = 'fall'; t.t = 0; t.top = true; return; }
+  t.cur = {x: t.n % 2 ? 260 : 40, w: c.w, dir: t.n % 2 ? -1 : 1};
+}
+function twEnd() {
+  const t = mini.tw, v = twPay(t.n, t.perf) * perRound(); t.ph = 'end';
+  if (t.n <= 0) { mini.msg = 'くずれた…'; sfx('lose'); save(); miniUi(); return; }
+  miniWin(v, t.top ? 'てっぺん' : `${t.n}だん`, t.n >= 15); if (t.perf) mini.msg += `・ぴったり${t.perf}回`; miniUi();
+}
+function twStep(dt) {
+  const t = mini.tw; if (!t) return; t.flash = Math.max(0, (t.flash || 0) - dt);
+  if (t.ph === 'swing') { const c = t.cur, sp = twSpeed(t.n); c.x += c.dir * sp * dt; const m = c.w / 2 + 8; if (c.x > 300 - m) { c.x = 300 - m; c.dir = -1; } if (c.x < m) { c.x = m; c.dir = 1; } }
+  if (t.ph === 'fall') { t.t += dt; if (t.t > 0.9) twEnd(); }
+  const want = Math.max(0, t.stack.length - 9) * TW_H; t.cam += (want - t.cam) * Math.min(1, dt * 6);
+  t.bits = t.bits.filter(b => { b.vy += 900 * dt; b.dy += b.vy * dt; b.r += dt * (b.x > 150 ? 3 : -3); return b.dy < 600; });
+}
+function billDraw(g, x, y, w, glow) {
+  x = Math.round(x - w / 2); y = Math.round(y); w = Math.round(w); if (w < 1) return;
+  g.fillStyle = '#1f6a3a'; g.fillRect(x, y, w, TW_H); g.fillStyle = glow ? '#bff7cf' : '#3fa864'; g.fillRect(x, y + 2, w, TW_H - 6); g.fillStyle = '#7fd69a'; g.fillRect(x, y + 3, w, 2);
+  const bw = Math.min(14, w); g.fillStyle = '#efe6c4'; g.fillRect(x + Math.round((w - bw) / 2), y, bw, TW_H); g.fillStyle = '#c9b46a'; g.fillRect(x + Math.round((w - bw) / 2), y + TW_H - 3, bw, 1);
+}
+function towerDraw(g, W, H) {
+  const t = mini.tw, base = 400;
+  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1a0d3a'); sky.addColorStop(1, '#3a1f6e'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  const cam = t ? t.cam : 0; g.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 24; i++) { const sy = ((i * 53 + cam * 0.3) % H); g.fillRect((i * 97) % W, sy, 2, 2); }
+  for (let i = 5; i <= TW_MAX; i += 5) { const y = base - i * TW_H + cam; if (y < 30 || y > H) continue; g.fillStyle = 'rgba(255,210,63,.25)'; g.fillRect(0, y, W, 1); g.fillStyle = '#ffd23f'; g.font = '12px DotGothic16, monospace'; g.textAlign = 'right'; g.fillText(i + 'だん', W - 6, y - 3); }
+  g.fillStyle = '#5a3a1a'; g.fillRect(70, base + cam, 160, 40); g.fillStyle = '#7a5226'; g.fillRect(70, base + cam, 160, 5);
+  if (!t) { billDraw(g, 150, base - TW_H, TW_W); g.fillStyle = '#ffd23f'; g.font = '24px DotGothic16, monospace'; g.textAlign = 'center'; g.fillText('札束タワー', W / 2, 60); return; }
+  t.stack.forEach((b, i) => billDraw(g, b.x, base - (i + 1) * TW_H + cam, b.w, t.flash > 0 && i === t.stack.length - 1));
+  t.bits.forEach(b => { g.save(); g.translate(b.x, base - (b.y + 1) * TW_H + cam + b.dy + TW_H / 2); g.rotate(b.r); g.globalAlpha = 0.9; billDraw(g, 0, -TW_H / 2, b.w); g.restore(); });
+  if (t.ph === 'swing') billDraw(g, t.cur.x, base - (t.stack.length + 1) * TW_H + cam - 6, t.cur.w);
+  g.fillStyle = '#fff'; g.font = '30px DotGothic16, monospace'; g.textAlign = 'center'; g.fillText(t.n + 'だん', W / 2, 52);
+  g.fillStyle = '#ffe27a'; g.font = '14px DotGothic16, monospace'; g.fillText('+' + fmt(twPay(t.n, t.perf) * perRound()) + 'J', W / 2, 74);
+  if (t.combo >= 2) { g.fillStyle = '#7fe0ff'; g.fillText('ぴったり×' + t.combo, W / 2, 94); }
 }
 function miniDraw() {
   const cv = $('miniCv'), g = cv.getContext('2d'), W = 300, H = 440; g.imageSmoothingEnabled = false;
   g.fillStyle = '#140a2c'; g.fillRect(0, 0, W, H);
-  if (mini.k === 'slot') { slotDraw(g, W, H); fxDraw(g, W); return; }
+  if (mini.k === 'tower') { towerDraw(g, W, H); fxDraw(g, W); return; }
   // ケース
   g.fillStyle = '#2a1650'; g.fillRect(0, 0, W, 30); g.fillStyle = '#ff7ab0'; for (let i = 0; i < 15; i++) { g.fillStyle = i % 2 ? '#ffd23f' : '#ff7ab0'; g.fillRect(i * 20 + 4, 10, 10, 10); }
   g.fillStyle = 'rgba(140,200,255,.08)'; g.fillRect(0, 30, W, H - 30);
@@ -308,17 +341,6 @@ function itemDraw(g, o) {
   else if (o.t === 'gem') { g.fillStyle = '#3ad0ff'; g.beginPath(); g.moveTo(0, -10); g.lineTo(10, -2); g.lineTo(0, 10); g.lineTo(-10, -2); g.fill(); g.fillStyle = '#bff4ff'; g.fillRect(-4, -5, 4, 4); }
   else { g.fillStyle = '#ffc83a'; g.fillRect(-12, -6, 24, 22); g.fillRect(-11, -16, 22, 12); g.fillRect(-11, -20, 5, 5); g.fillRect(6, -20, 5, 5); g.fillStyle = '#7a4300'; g.fillRect(-6, -12, 3, 3); g.fillRect(3, -12, 3, 3); g.fillStyle = '#e8343a'; g.fillRect(-12, -3, 24, 3); g.fillStyle = '#ffe27a'; g.fillRect(12, -14, 4, 12); }
   g.restore();
-}
-function slotDraw(g, W, H) {
-  g.fillStyle = '#7a1a2a'; g.fillRect(14, 60, W - 28, 240); g.fillStyle = '#ffd23f'; g.fillRect(20, 66, W - 40, 228);
-  g.fillStyle = '#ffd23f'; g.font = '28px DotGothic16, monospace'; g.textAlign = 'center'; g.fillText('ジャンスロ', W / 2, 44);
-  mini.reels.forEach((r, i) => { const x0 = 30 + i * 82; g.save(); g.beginPath(); g.rect(x0, 76, 76, 208); g.clip(); g.fillStyle = '#fff7e6'; g.fillRect(x0, 76, 76, 208);
-    for (let j = -2; j <= 2; j++) { const idx = Math.floor(r.p) + j, fr = r.p - Math.floor(r.p), y = 180 + (j - fr) * 70; const sy = SLOT_S[((idx % 5) + 5) % 5];
-      g.font = sy === '7' ? 'bold 52px DotGothic16, monospace' : '46px sans-serif'; g.fillStyle = sy === '7' ? '#e8343a' : '#2a1650'; g.textBaseline = 'middle'; g.fillText(sy, x0 + 38, y); }
-    g.restore(); });
-  g.fillStyle = 'rgba(232,52,58,.5)'; g.fillRect(24, 178, W - 48, 4);
-  g.fillStyle = '#c9b8ff'; g.font = '14px DotGothic16, monospace'; g.textBaseline = 'alphabetic';
-  [['7 7 7', '×1000'], ['💰💰💰', '×300'], ['同じ手', '×100'], ['✊✌🖐', '×40'], ['ふたつ', '×15']].forEach(([a, b], i) => { g.textAlign = 'left'; g.fillText(a, 50, 330 + i * 20); g.textAlign = 'right'; g.fillText(b, W - 50, 330 + i * 20); });
 }
 function fxDraw(g, W) {
   mini.fx.forEach(f => { const k = f.t / 1.6, n = f.big ? 40 : 18; g.globalAlpha = 1 - k;
