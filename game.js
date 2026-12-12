@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.15.0
+// ジャン・マネー 試作 v0.15.1
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -85,12 +85,12 @@ const capLv = u => devOn ? u.max : Math.min(u.max, 10 + 10 * Math.floor(others(u
 const capNeed = u => CAP_STEP * (Math.floor(others(u) / CAP_STEP) + 1) - others(u);
 // ================= 裏ショップ（クエストが開くと現れる） =================
 const URA = [
-  {k: 'wide', name: '広場を広げる', hint: '黄色の枠が広がる', max: 5, show: v => v ? '+' + v + '段' : 'もとの広さ', price: l => Math.floor(5e8 * 30 ** l)},
-  {k: 'roomba', name: 'ルンバ', hint: '小銭を吸って紙にまとめる', max: 5, show: v => v ? 'Lv' + v : 'なし', price: l => Math.floor(1e8 * 12 ** l)},
-  {k: 'soko', name: '倉庫', hint: '王冠100個を1棟にまとめて置く', max: 10, show: v => v + '棟', price: l => Math.floor(2e12 * 4 ** l)},
-  {k: 'twin', name: '両手', hint: '両手で出す。賞金', max: 1, show: v => v ? '×2' : '×1', price: () => 3e9},
-  {k: 'robo', name: 'ロボットの手', hint: 'さらに賞金', max: 1, show: v => v ? '×3' : '×1', price: () => 5e11, need: 'twin'},
-  {k: 'auto', name: '自動購入', hint: 'ショップの強化を自動で買う', max: 1, show: v => v ? autoLine() : 'なし', price: () => 2e9},
+  {k: 'wide', name: '広場を広げる', hint: '黄色の枠が広がる', max: 5, show: v => v ? '+' + v + '段' : 'もとの広さ', price: l => Math.floor(5e8 * 30 ** l), ch: 3},
+  {k: 'roomba', name: 'ルンバ', hint: '小銭を吸って紙にまとめる', max: 5, show: v => v ? 'Lv' + v : 'なし', price: l => Math.floor(1e8 * 12 ** l), ch: 1},
+  {k: 'soko', name: '倉庫', hint: '王冠100個を1棟にまとめて置く', max: 10, show: v => v + '棟', price: l => Math.floor(2e12 * 4 ** l), ch: 6},
+  {k: 'twin', name: '両手', hint: '両手で出す。賞金', max: 1, show: v => v ? '×2' : '×1', price: () => 3e9, ch: 2},
+  {k: 'robo', name: 'ロボットの手', hint: 'さらに賞金', max: 1, show: v => v ? '×3' : '×1', price: () => 5e11, need: 'twin', ch: 5},
+  {k: 'auto', name: '自動購入', hint: 'ショップの強化を自動で買う', max: 1, show: v => v ? autoLine() : 'なし', price: () => 2e9, ch: 3},
 ];
 // ---- 自動購入：デザインで買った物の数で強くなる（速さ・使う額・買う物の広さ） ----
 // 段：0個〜／3個〜で鍵も開ける／7個〜で裏ショップの拡張も買う（自動拡張）／12個〜で強化を1回に2つ／18個〜でさらに速い
@@ -106,11 +106,15 @@ const autoLv = () => { const d = dzCount(); let i = 0; AUTO_LV.forEach((a, j) =>
 const autoLine = () => { const i = autoLv(), a = AUTO_LV[i]; return `Lv${i + 1}・${a.every}秒ごと` + (a.ura ? '・拡張も' : a.unlock ? '・解放も' : ''); };
 let autoT = 0, autoToastT = 0;
 const TIX = [
-  {k: 'win', name: '10秒勝ちっぱなし', hint: '10秒間、選んだ方が勝ち続ける', price: n => Math.floor(1e8 * 4 ** n)},
-  {k: 'dbl', name: '倍々チケット', hint: '今の金額を倍にする', price: n => Math.floor(1e10 * 10 ** n)},
+  {k: 'win', name: '10秒勝ちっぱなし', hint: '10秒間、選んだ方が勝ち続ける', price: n => Math.floor(1e8 * 4 ** n), ch: 1},
+  {k: 'dbl', name: '倍々チケット', hint: '今の金額を倍にする', price: n => Math.floor(1e10 * 10 ** n), ch: 4},
 ];
 const ul = k => S.ura[k] || 0;
 const uraOpen = () => devOn || questOpen();
+// 裏ショップの品は、クエストの章をクリアするごとに並ぶ
+const chDone = () => Math.floor((S.q.clear || 0) / 10);
+const chLock = it => !devOn && (it.ch || 0) > chDone();
+const chRow = (it, tag) => `<div class="row locked"${tag}><div><h3>？？？</h3><p>第${it.ch}章クリアで</p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
 const handMul = () => (ul('twin') ? 2 : 1) * (ul('robo') ? 3 : 1);
 let winT = 0;
 // 選んだキャラの得意の手
@@ -648,12 +652,13 @@ function round() {
 
 // ================= ショップ =================
 function shopBadge() {
-  const n = UP.filter((u, i) => i < S.open && lv(u.k) < capLv(u) && have() >= u.price(lv(u.k)) && !(u.k === 'hero' && !lv('hero') && heroLeft())).length + (S.open < UP.length && have() >= unlockPrice(S.open) ? 1 : 0);
+  const n = UP.filter((u, i) => i < S.open && lv(u.k) < capLv(u) && have() >= u.price(lv(u.k)) && !(u.k === 'hero' && !lv('hero') && heroLeft())).length + (S.open < UP.length && have() >= unlockPrice(S.open) ? 1 : 0) + (S.uraNew && uraOpen() ? 1 : 0);
   const b = $('shopBadge'); b.textContent = n; b.classList.toggle('on', n > 0);
   if (S.tut === 2 && n > 0) { S.tut = 3; coach('ショップで強くなれる物が買えます。<b>ショップ</b>を開いてみましょう', $('shopBtn'), true); } }
 let shopTab = 'main';
 function renderShop() {
   $('tabUra').hidden = !uraOpen(); if (!uraOpen()) shopTab = 'main';
+  $('tabUra').classList.toggle('new', !!S.uraNew && shopTab !== 'ura');
   $('tabMain').classList.toggle('on', shopTab === 'main'); $('tabUra').classList.toggle('on', shopTab === 'ura'); $('tabMain').setAttribute('aria-selected', shopTab === 'main'); $('tabUra').setAttribute('aria-selected', shopTab === 'ura');
   if (shopTab === 'ura') return renderUra();
   const h = have();
@@ -679,18 +684,20 @@ function renderShop() {
 function renderUra() {
   const h = have();
   $('shopList').innerHTML = URA.map(u => {
-    const l = ul(u.k), max = l >= u.max, need = u.need && !ul(u.need), p = max ? 0 : u.price(l);
+    const l = ul(u.k), max = l >= u.max, need = u.need && !ul(u.need), p = max ? 0 : u.price(l), lock = chLock(u);
+    if (lock && !l) return chRow(u, ` data-ura="${u.k}"`);
     if (need) return `<div class="row locked" data-ura="${u.k}"><div><h3>？？？</h3><p></p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
     if (u.k === 'auto' && l) { const on = !S.autoOff, nx = AUTO_LV[autoLv() + 1];
       return `<div class="row ura auto${on ? ' on' : ''}" data-ura="auto"><div><h3>自動購入<span>${autoLine()}</span></h3><p>${nx ? `デザイン${dzCount()}/${nx.d}個で次へ` : 'デザインで最大'}</p></div>` +
         `<button class="buy ${on ? 'use' : 'use2'}" data-auto="1" aria-pressed="${on}" aria-label="自動購入を${on ? '止める' : '動かす'}">${on ? 'ON' : 'OFF'}</button></div>`; }
     return `<div class="row ura" data-ura="${u.k}"><div><h3>${u.name}${u.max > 1 ? `<span>Lv${l}/${u.max}</span>` : ''}</h3><p>${u.hint}：${max ? `<b>${u.show(l)}</b>` : `${u.show(l)} → <b>${u.show(l + 1)}</b>`}</p></div>` +
-      `<button class="buy${max ? ' max' : ''}" data-uk="${u.k}"${max ? '' : ` data-p="${p}"`} ${max || h < p ? 'disabled' : ''} aria-label="${u.name}を${fmt(p)}Jで買う">${max ? (u.max > 1 ? '最大' : '持っている') : fmt(p) + 'J'}</button></div>`;
+      `<button class="buy${max ? ' max' : ''}" data-uk="${u.k}"${max || lock ? '' : ` data-p="${p}"`} ${max || lock || h < p ? 'disabled' : ''} aria-label="${u.name}を${fmt(p)}Jで買う">${max ? (u.max > 1 ? '最大' : '持っている') : lock ? '🔒' : fmt(p) + 'J'}</button></div>`;
   }).join('') + TIX.map(t => {
-    const n = S.tix[t.k] || 0, p = t.price(S.tixB[t.k] || 0), busy = t.k === 'win' && winT > 0;
+    const n = S.tix[t.k] || 0, p = t.price(S.tixB[t.k] || 0), busy = t.k === 'win' && winT > 0, lock = chLock(t);
+    if (lock && !n) return chRow(t, ` data-tix="${t.k}"`);
     return `<div class="row ura tix" data-tix="${t.k}"><div><h3>${t.name}<span>×${n}</span></h3><p>${t.hint}</p></div><div class="two">` +
       `<button class="buy use" data-use="${t.k}" ${!n || busy ? 'disabled' : ''} aria-label="${t.name}を使う">使う</button>` +
-      `<button class="buy" data-tk="${t.k}" data-p="${p}" ${h < p ? 'disabled' : ''} aria-label="${t.name}を${fmt(p)}Jで買う">${fmt(p)}J</button></div></div>`;
+      `<button class="buy" data-tk="${t.k}"${lock ? '' : ` data-p="${p}"`} ${lock || h < p ? 'disabled' : ''} aria-label="${t.name}を${fmt(p)}Jで買う">${lock ? '🔒' : fmt(p) + 'J'}</button></div></div>`;
   }).join('') + '<div class="sub">出す手</div>' + hsRows(h);
 }
 function useTix(k) {
@@ -700,19 +707,19 @@ function useTix(k) {
   save(); hud(); renderShop();
 }
 $('tabMain').addEventListener('click', () => { if (shopTab === 'main') return; shopTab = 'main'; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
-$('tabUra').addEventListener('click', () => { if (shopTab === 'ura' || !uraOpen()) return; shopTab = 'ura'; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
+$('tabUra').addEventListener('click', () => { if (shopTab === 'ura' || !uraOpen()) return; shopTab = 'ura'; if (S.uraNew) { S.uraNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('shopList').addEventListener('click', e => {
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.use) { useTix(b.dataset.use); return; }
   if (b.dataset.hu) { S.hs.use = b.dataset.hu; sfx('tap'); save(); renderShop(); return; }
-  if (b.dataset.hk) { const it = HSTY.find(x => x.k === b.dataset.hk); if (!it || S.hs.own[it.k] || have() < it.p) return;
+  if (b.dataset.hk) { const it = HSTY.find(x => x.k === b.dataset.hk); if (!it || S.hs.own[it.k] || have() < it.p || chLock(it)) return;
     S.money -= it.p; S.hs.own[it.k] = 1; S.hs.use = it.k; spend(it.p); sfx('buy'); buzz('win'); save(); renderShop(); hud();
     $('shopList').querySelector(`.row[data-hs="${it.k}"]`)?.classList.add('flash'); return; }
   if (b.dataset.auto) { S.autoOff = !S.autoOff; autoT = 0; sfx('tap'); save(); renderShop(); toast(S.autoOff ? '自動購入を止めました' : '自動購入を動かしました'); return; }
-  if (b.dataset.tk) { const k = b.dataset.tk, p = TIX.find(t => t.k === k).price(S.tixB[k] || 0); if (have() < p) return;
+  if (b.dataset.tk) { const k = b.dataset.tk, p = TIX.find(t => t.k === k).price(S.tixB[k] || 0); if (have() < p || chLock(TIX.find(t => t.k === k))) return;
     S.money -= p; S.tix[k] = (S.tix[k] || 0) + 1; S.tixB[k] = (S.tixB[k] || 0) + 1; spend(p); sfx('buy'); save(); renderShop(); hud();
     $('shopList').querySelector(`.row[data-tix="${k}"]`).classList.add('flash'); return; }
-  if (b.dataset.uk) { const u = URA.find(x => x.k === b.dataset.uk), l = ul(u.k), p = u.price(l); if (have() < p || l >= u.max || (u.need && !ul(u.need))) return;
+  if (b.dataset.uk) { const u = URA.find(x => x.k === b.dataset.uk), l = ul(u.k), p = u.price(l); if (have() < p || l >= u.max || (u.need && !ul(u.need)) || chLock(u)) return;
     S.money -= p; S.ura[u.k] = l + 1; spend(p); sfx('buy');
     if (u.k === 'wide') { applyWide(); rebuildQuiet(); }
     if (u.k === 'soko') rebuildQuiet();
@@ -734,7 +741,7 @@ function autoPick(budget, kind) {
   if (kind === 'up') UP.forEach((u, i) => { if (i >= S.open) return; const l = lv(u.k); if (l >= u.max || l >= capLv(u) || (u.k === 'hero' && !l)) return;
     c(u.price(l), () => { S.up[u.k] = l + 1; }, `${u.name} Lv${l + 1}`); });
   if (kind === 'unlock' && S.open < UP.length) { const i = S.open; c(unlockPrice(i), () => { S.open++; }, `「${UP[i].name}」を解放`); }
-  if (kind === 'ura') URA.forEach(u => { if (u.k === 'auto') return; const l = ul(u.k); if (l >= u.max || (u.need && !ul(u.need))) return;
+  if (kind === 'ura') URA.forEach(u => { if (u.k === 'auto') return; const l = ul(u.k); if (l >= u.max || (u.need && !ul(u.need)) || chLock(u)) return;
     c(u.price(l), () => { S.ura[u.k] = l + 1; if (u.k === 'wide') applyWide(); }, u.max > 1 ? `${u.name} Lv${l + 1}` : u.name); });
   return best;
 }
@@ -1414,6 +1421,7 @@ function renderDesign() {
     const own = !!S.dz.own[it.k] || it.p === 0, show = devOn || i === 0 || own || seen; if (!own) seen = false;
     const sw = dzTab === 'char' ? `<i class="sw ch ${it.side}" style="background:#${it.t.toString(16).padStart(6, '0')}"></i>` : `<i class="sw${dzTab === 'coin' ? ' coin' : ''}" style="background:${it.sw || '#' + it.c.toString(16).padStart(6, '0')}"></i>`;
     if (!show) return `<div class="row locked"><div><h3>？？？</h3></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
+    if (!own && chLock(it)) return chRow(it, '');
     if (!own) return `<div class="row dz" data-dz="${it.k}"><div><h3>${sw}${it.name}</h3></div><button class="buy" data-dk="${it.k}" data-p="${it.p}" ${h < it.p ? 'disabled' : ''} aria-label="${it.name}を${fmt(it.p)}Jで買う">${fmt(it.p)}J</button></div>`;
     const using = dzTab === 'orn' ? !!S.dz.orn[it.k] : dzTab === 'char' ? S.dz['c' + it.side] === it.k : S.dz[dzTab] === it.k;
     const label = dzTab === 'orn' ? (using ? 'しまう' : '置く') : (using ? '使用中' : '使う');
@@ -1766,13 +1774,13 @@ function stepExtra(dt) { stepEv(dt); stepJp(dt); stepShake(dt); stepHandFx(); }
 // ================= 裏ショップ：出す手のバリエーション =================
 const HSTY = [
   {k: 'base', name: 'いつもの手', p: 0, sw: '#f6d2a6'},
-  {k: 'big', name: '大きな手', p: 1e9, sw: '#f6d2a6'},
-  {k: 'paw', name: 'ネコの手', p: 8e9, sw: '#e8a060'},
-  {k: 'ice', name: '氷の手', p: 6e10, sw: '#bfe8ff'},
-  {k: 'fire', name: '炎の手', p: 4e11, sw: '#ff7a2a'},
-  {k: 'ghost', name: 'おばけの手', p: 3e12, sw: 'rgba(255,255,255,.45)'},
-  {k: 'goldH', name: '金の手', p: 2e13, sw: '#ffc83a'},
-  {k: 'rainbowH', name: '虹の手', p: 1.5e14, sw: 'linear-gradient(90deg,#f33,#fd3,#3f6,#3cf,#a3f)'},
+  {k: 'big', name: '大きな手', p: 1e9, sw: '#f6d2a6', ch: 1},
+  {k: 'paw', name: 'ネコの手', p: 8e9, sw: '#e8a060', ch: 2},
+  {k: 'ice', name: '氷の手', p: 6e10, sw: '#bfe8ff', ch: 3},
+  {k: 'fire', name: '炎の手', p: 4e11, sw: '#ff7a2a', ch: 4},
+  {k: 'ghost', name: 'おばけの手', p: 3e12, sw: 'rgba(255,255,255,.45)', ch: 5},
+  {k: 'goldH', name: '金の手', p: 2e13, sw: '#ffc83a', ch: 6},
+  {k: 'rainbowH', name: '虹の手', p: 1.5e14, sw: 'linear-gradient(90deg,#f33,#fd3,#3f6,#3cf,#a3f)', ch: 7},
 ];
 const HS_M = {paw: lm(0xe8a060, 0x2a1408), ice: lm(0xbfe8ff, 0x10345a, {transparent: true, opacity: 0.78}), fire: lm(0xff7a2a, 0xb03000), ghost: lm(0xffffff, 0x303050, {transparent: true, opacity: 0.42, depthWrite: false}),
   goldH: lm(0xffc83a, 0x6a4300), rainbowH: lm(0xff3a3a, 0x301010)};
@@ -1782,6 +1790,7 @@ function hsRows(h) {
     const own = it.p === 0 || !!S.hs.own[it.k], show = devOn || i === 0 || own || seen; if (!own) seen = false;
     const sw = `<i class="sw" style="background:${it.sw}"></i>`;
     if (!show) return `<div class="row locked"><div><h3>？？？</h3></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
+    if (!own && chLock(it)) return chRow(it, '');
     if (!own) return `<div class="row ura hs" data-hs="${it.k}"><div><h3>${sw}${it.name}</h3></div><button class="buy" data-hk="${it.k}" data-p="${it.p}" ${h < it.p ? 'disabled' : ''} aria-label="${it.name}を${fmt(it.p)}Jで買う">${fmt(it.p)}J</button></div>`;
     const using = S.hs.use === it.k;
     return `<div class="row ura hs dz own${using ? ' using' : ''}" data-hs="${it.k}"><div><h3>${sw}${it.name}</h3></div><button class="buy use2${using ? ' max' : ''}" data-hu="${it.k}" ${using ? 'disabled' : ''} aria-label="${it.name}を${using ? '使用中' : '使う'}">${using ? '使用中' : '使う'}</button></div>`;
@@ -2049,6 +2058,10 @@ renderer.setAnimationLoop(() => {
   for (const k in chars) chars[k].mixer.update(dt);
   stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt); stepExtra(dt); stepDopa(dt); stepChests(dt);
   if (winT > 0) { winT = Math.max(0, winT - dt); const c = $('winChip'), sec = Math.ceil(winT); c.hidden = !winT; if (c.dataset.s != sec) { c.dataset.s = sec; c.textContent = '勝ちっぱなし ' + sec; if (!winT && openSheet === 'shop') renderShop(); } }
+  if (started && questOpen() && chDone() > (S.uraCh || 0)) { // 章をクリアしたら、裏ショップに新しい品が並んだことを知らせる
+    const was = S.uraCh || 0; S.uraCh = chDone();
+    if ([...URA, ...TIX, ...HSTY].some(x => x.ch > was && x.ch <= S.uraCh)) { S.uraNew = true; toast('裏ショップに新しい品が並びました'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
+    save(); }
   if (started && questOpen()) { questT += dt; if (questT >= QUEST_SEC) { questT -= QUEST_SEC; questEarn(); } }
   pulse += dt; if (glow.visible) { beamMat.opacity = 0.42 + 0.18 * Math.sin(pulse * 5); halo.rotation.z += dt; }
   if (Q.isOpen()) { if (Q.pipOn()) { stepCine(dt); renderPip(); } }
