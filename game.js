@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.26.0
+// ジャン・マネー 試作 v0.27.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -850,7 +850,11 @@ const STAR_AT = 1e12;
 const allClear = () => chDone() >= 12 || !!S.allClr;
 const starGain = () => !(allClear() || devOn) || (S.runMax || 0) < STAR_AT ? 0 : Math.floor(2 * (S.runMax / STAR_AT) ** 0.4);
 const starMul = () => 1 + 0.25 * (S.star || 0);
-const incMul = () => starMul() * boostMul();
+// 課金の2倍：「ずっと2倍」（買い切り）と「最初のパック」（買ってから24時間2倍）。ごほうび広告の5分2倍とも重なる（全部で最大8倍）
+const PACK_MS = 24 * 3600e3;
+const packLeft = () => Math.max(0, (S.packUntil || 0) - Date.now());
+const payMul = () => (S.x2Paid ? 2 : 1) * (packLeft() > 0 ? 2 : 1);
+const incMul = () => starMul() * boostMul() * payMul();
 let starArm = false;
 // 3人じゃんけん：クエスト全クリアで無料、それより前は1000兆Jで開く。開いたらショップの行でON/OFF
 const TRIO_P = 1e15;
@@ -993,7 +997,7 @@ function round() {
       S.money += prize;
       S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth') + pk('growth', 0)) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
-      const sub = [solo > 1 ? 'ひとり勝ち×3' : '', fm > 1 ? `フィーバー×${fm}` : '', S.star ? `★×${Math.round(starMul() * 100) / 100}` : '', boostMul() > 1 ? 'ブースト×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
+      const sub = [solo > 1 ? 'ひとり勝ち×3' : '', fm > 1 ? `フィーバー×${fm}` : '', S.star ? `★×${Math.round(starMul() * 100) / 100}` : '', boostMul() > 1 ? 'ブースト×2' : '', S.x2Paid ? 'ずっと×2' : '', packLeft() > 0 ? 'パック×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
       say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : solo > 1 ? 'ひとり勝ち！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
       dly('win'); if (solo > 1) stc('solo'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
     } else {
@@ -1023,7 +1027,7 @@ function renderShop() {
   if (shopTab === 'ura') return renderUra();
   const h = have();
   // 解放ずみ＋その下に鍵付きを10個
-  $('shopList').innerHTML = starRow() + trioRow() + UP.map((u, i) => {
+  $('shopList').innerHTML = starRow() + trioRow() + payRows() + UP.map((u, i) => {
     const l = lv(u.k);
     if (i >= S.open) {
       const top = i === S.open, p = unlockPrice(i);
@@ -1077,6 +1081,7 @@ function useTix(k) {
 $('tabMain').addEventListener('click', () => { if (shopTab === 'main') return; shopTab = 'main'; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('tabUra').addEventListener('click', () => { if (!uraOpen()) { sfx('tap'); toast('まだ開いていません'); return; } if (shopTab === 'ura') return; shopTab = 'ura'; if (S.uraNew) { S.uraNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('shopList').addEventListener('click', e => {
+  const ip = e.target.closest('[data-iap]'); if (ip) { if (!ip.disabled) { sfx('tap'); iap(ip.dataset.iap); } return; }
   const ut = e.target.closest('[data-ut]'); if (ut) { if (uraTab !== ut.dataset.ut) { uraTab = ut.dataset.ut; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; } return; }
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.tg) { const k = b.dataset.tg; if (k === 'skip') S.skipOff = !S.skipOff; else S.slowOff = !S.slowOff; sfx('tap'); save(); renderShop(); return; }
@@ -1235,19 +1240,43 @@ if (DEV_BUILD) {
 $('pileBtn').addEventListener('click', () => { S.pileOff = !S.pileOff; save(); rebuildQuiet(); renderSettings(); sfx('tap'); });
 $('callBtn').addEventListener('click', () => { S.callOff = !S.callOff; save(); callLook(); renderSettings(); sfx('tap'); });
 let noAdsPrice = '300円';
+const iapPrice = {x2: '360円', pack: '120円'};
 function adSetUi() {
   const paid = !!S.noAdsPaid, left = (S.adFreeUntil || 0) - Date.now();
   $('adDayBtn').hidden = paid; $('restoreBtn').hidden = paid;
   $('adDayState').textContent = left > 0 ? `あと${Math.ceil(left / 3600000)}時間` : '▶';
   $('noAdsState').textContent = paid ? '購入済み' : noAdsPrice;
+  $('x2State').textContent = S.x2Paid ? '購入済み' : iapPrice.x2;
+  const pl = packLeft(); $('packState').textContent = pl > 0 ? `あと${Math.ceil(pl / 3600e3)}時間` : S.packPaid ? '購入済み' : iapPrice.pack;
+  $('restoreBtn').hidden = paid && S.x2Paid && S.packPaid;
 }
 $('adDayBtn').addEventListener('click', () => { if (adBusy) return; sfx('tap');
   adReward('dayoff').then(ok => { if (!ok) return; S.adFreeUntil = Math.max(Date.now(), S.adFreeUntil || 0) + DAY_OFF; save(); adSetUi(); toast('24時間、広告なし'); sfx('win'); }); });
 const iap = kind => { const n = globalThis.webkit?.messageHandlers?.iap; if (n) n.postMessage({kind}); else toast('アプリ版で買えます'); };
 $('noAdsBtn').addEventListener('click', () => { if (S.noAdsPaid) return; sfx('tap'); iap('noads'); });
 $('restoreBtn').addEventListener('click', () => { sfx('tap'); iap('restore'); });
+$('x2Btn').addEventListener('click', () => { if (S.x2Paid) return; sfx('tap'); iap('x2'); });
+$('packBtn').addEventListener('click', () => { if (S.packPaid) return; sfx('tap'); iap('pack'); });
 // iOS側から：買えた・復元できた／値段（その国の表示）
 globalThis.__noAdsPaid = () => { if (!S.noAdsPaid) toast('ずっと広告なしになりました'); S.noAdsPaid = true; save(); adSetUi(); };
+// 買えた・復元できた（kind は x2 か pack。at は買った時刻のミリ秒。パックの24時間は買った時から数える）
+globalThis.__iapPaid = (kind, at) => {
+  if (kind === 'noads') return globalThis.__noAdsPaid();
+  if (kind === 'x2') { const fresh = !S.x2Paid; S.x2Paid = true; if (fresh) { stamp('win', 'ずっと2倍！', '稼ぎがいつでも×2'); ann('jan', 'ずっと2倍だー！'); ann('mane', 'ありがとう、大事にするね'); sfx('win'); buzz('big'); rainFx(perRound() * 50); } }
+  else if (kind === 'pack') { const fresh = !S.packPaid, t = Number(at) > 0 ? Number(at) : Date.now(); S.packPaid = true; S.packUntil = Math.max(S.packUntil || 0, Math.min(Date.now(), t) + PACK_MS); packGift();
+    if (fresh) { stamp('win', '最初のパック！', packLeft() > 0 ? '24時間×2・招き猫' : '招き猫'); ann('mane', '招き猫が来たよ！'); sfx('win'); buzz('big'); rainFx(perRound() * 50); } }
+  else return; save(); adSetUi(); hud(); if (openSheet === 'shop') renderShop();
+};
+globalThis.__iapPrice = (kind, p) => { if (typeof p !== 'string' || p.length >= 20) return; if (kind === 'noads') noAdsPrice = p; else if (kind in iapPrice) iapPrice[kind] = p; else return; adSetUi(); if (openSheet === 'shop') renderShop(); };
+function packOwn() { if (!S.packPaid) return; S.dz.own.maneki = 1; if (S.dz.orn.maneki === undefined) S.dz.orn.maneki = true; }
+function packGift() { packOwn(); applyDesign(); if (S.dz.orn.maneki) clearOrnSpot(); }
+// ショップの上に出す、お金で買う2つ（はじめの30回は出さない。買ったら消える）
+function payRows() {
+  if (S.rounds < 30 && !devOn) return ''; let h = '';
+  if (!S.x2Paid) h += `<div class="row pay"><div><h3>ずっと2倍<span>買い切り</span></h3><p>稼ぎがいつでも×2</p></div><button class="buy" data-iap="x2" aria-label="ずっと2倍を${iapPrice.x2}で買う">${iapPrice.x2}</button></div>`;
+  if (!S.packPaid) h += `<div class="row pay"><div><h3>最初のパック<span>1回だけ</span></h3><p>24時間×2と招き猫</p></div><button class="buy" data-iap="pack" aria-label="最初のパックを${iapPrice.pack}で買う">${iapPrice.pack}</button></div>`;
+  return h;
+}
 globalThis.__noAdsPrice = p => { if (typeof p === 'string' && p.length < 20) { noAdsPrice = p; adSetUi(); } };
 globalThis.__iapNone = () => toast('復元できる購入はありません');
 globalThis.webkit?.messageHandlers?.iap?.postMessage({kind: 'check'}); // 起動時：値段と、買ってあるかをアプリにたずねる
@@ -1258,7 +1287,7 @@ $('tutBtn').addEventListener('click', () => { S.tut = 0; save(); sheet(null); st
 $('wipeBtn').addEventListener('click', () => {
   if (!wipeArm) { wipeArm = true; $('wipeBtn').classList.add('arm'); $('wipeState').textContent = 'もう一度押すと消えます'; return; }
   devOn = false; try { localStorage.removeItem(DEV_KEY); } catch (e) {} if ($('devPanel')) $('devPanel').hidden = true; if ($('devTag')) $('devTag').hidden = true;
-  const sound = S.sound, vib = S.vib, paid = S.noAdsPaid; S = structuredClone(DEF); S.sound = sound; S.vib = vib; if (paid) S.noAdsPaid = true; /* 買った「常に広告なし」は消さない */ S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; S.taka = {}; endEv(); endJp(); dopaReset(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
+  const sound = S.sound, vib = S.vib, paid = S.noAdsPaid, keepPay = {x2: S.x2Paid, pack: S.packPaid, until: S.packUntil}; S = structuredClone(DEF); S.sound = sound; S.vib = vib; if (paid) S.noAdsPaid = true; /* 買った「常に広告なし」は消さない */ if (keepPay.x2) S.x2Paid = true; if (keepPay.pack) { S.packPaid = true; S.packUntil = keepPay.until; } S.last = Date.now(); S.dz = dzDef(); packOwn(); S.hs = {use: 'base', own: {}}; S.taka = {}; endEv(); endJp(); dopaReset(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
   winT = 0; applyWide(); rebuildQuiet(); setTend('rock', true); questTab(); setHandsUI(); S.pick = null; choose('jan'); S.tut = 0; save(); sheet(null); hud(); startTutorial();
 });
 

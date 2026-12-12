@@ -69,10 +69,14 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 // 今は広告SDKが入っていないので、null（広告の仕組みなし）を返す → ゲームは全面広告を出さず、ごほうびはそのまま渡す。
 // AdMob を入れたら show の中を書きかえ、見終わったら finish(id, true)、途中で閉じた・出せなかったら finish(id, false)。
 //
-// 「常に広告なし」は 300円の買い切り（非消耗型）。StoreKit 2 で買う・復元する。
-// App Store Connect で同じ商品ID・価格（300円）の「非消耗型」を作ること。
+// お金で買えるもの（StoreKit 2、どれも「非消耗型」＝1回買えばずっと。データを消しても「購入を復元」で戻る）
+//   noads … 「常に広告なし」300円
+//   x2    … 「ずっと2倍」360円（稼ぎがいつでも2倍）
+//   pack  … 「最初のパック」120円（買ってから24時間2倍＋招き猫。1回だけ）
+// App Store Connect で同じ商品IDの「非消耗型」を3つ作ること。値段はそちらで決めたものがゲームに出る。
 final class AdBridge: NSObject, WKScriptMessageHandler {
-    static let noAdsID = "jp.janmoney.noads"   // ← App Store Connect で作った商品IDに合わせる
+    // ← App Store Connect で作った商品IDに合わせる
+    static let ids: [String: String] = ["noads": "jp.janmoney.noads", "x2": "jp.janmoney.x2", "pack": "jp.janmoney.starter"]
     weak var web: WKWebView?
     private var updates: Task<Void, Never>?
 
@@ -82,7 +86,7 @@ final class AdBridge: NSObject, WKScriptMessageHandler {
         updates = Task { [weak self] in
             for await result in Transaction.updates {
                 if case .verified(let t) = result {
-                    if t.productID == AdBridge.noAdsID && t.revocationDate == nil { self?.paid() }
+                    if t.revocationDate == nil { self?.paid(t) }
                     await t.finish()
                 }
             }
@@ -96,11 +100,12 @@ final class AdBridge: NSObject, WKScriptMessageHandler {
         case "ads":
             show(kind: body["kind"] as? String ?? "", why: body["why"] as? String ?? "", id: (body["id"] as? NSNumber)?.intValue ?? 0)
         case "iap":
-            switch body["kind"] as? String {
-            case "check":   Task { await check() }     // 起動時：値段と、買ってあるか
-            case "noads":   Task { await buy() }       // 「常に広告なし」を押した
-            case "restore": Task { await restore() }   // 「購入を復元」を押した
-            default: break
+            let kind = body["kind"] as? String ?? ""
+            switch kind {
+            case "check":   Task { await check() }       // 起動時：値段と、買ってあるもの
+            case "restore": Task { await restore() }     // 「購入を復元」を押した
+            default:
+                if let id = AdBridge.ids[kind] { Task { await buy(id) } }   // noads / x2 / pack を押した
             }
         default:
             break
@@ -118,28 +123,29 @@ final class AdBridge: NSObject, WKScriptMessageHandler {
     }
 
     // ── 購入（StoreKit 2） ──
-    private func product() async -> Product? {
-        try? await Product.products(for: [AdBridge.noAdsID]).first
-    }
+    private func kind(of id: String) -> String? { AdBridge.ids.first { $0.value == id }?.key }
 
-    private func owned() async -> Bool {
+    private func owned() async -> [Transaction] {
+        var list: [Transaction] = []
         for await result in Transaction.currentEntitlements {
-            if case .verified(let t) = result, t.productID == AdBridge.noAdsID, t.revocationDate == nil { return true }
+            if case .verified(let t) = result, t.revocationDate == nil, kind(of: t.productID) != nil { list.append(t) }
         }
-        return false
+        return list
     }
 
     private func check() async {
-        if let p = await product() { price(p.displayPrice) }
-        if await owned() { paid() }
+        if let ps = try? await Product.products(for: Array(AdBridge.ids.values)) {
+            for p in ps { if let k = kind(of: p.id) { price(k, p.displayPrice) } }
+        }
+        for t in await owned() { paid(t) }
     }
 
-    private func buy() async {
-        guard let p = await product() else { return }
+    private func buy(_ id: String) async {
+        guard let p = try? await Product.products(for: [id]).first else { return }
         do {
             switch try await p.purchase() {
             case .success(let result):
-                if case .verified(let t) = result { paid(); await t.finish() }
+                if case .verified(let t) = result { paid(t); await t.finish() }
             default: break   // キャンセル・保留（ペアレンタルコントロールなど）
             }
         } catch {}
@@ -147,14 +153,20 @@ final class AdBridge: NSObject, WKScriptMessageHandler {
 
     private func restore() async {
         try? await AppStore.sync()
-        if await owned() { paid() } else { js("__iapNone()") }
+        let list = await owned()
+        if list.isEmpty { js("__iapNone()") } else { for t in list { paid(t) } }
     }
 
-    private func paid() { js("__noAdsPaid()") }
+    // ゲームに知らせる。at は買った時刻（ミリ秒）。パックの24時間はここから数える
+    private func paid(_ t: Transaction) {
+        guard let k = kind(of: t.productID) else { return }
+        let at = Int(t.purchaseDate.timeIntervalSince1970 * 1000)
+        js("__iapPaid('\(k)', \(at))")
+    }
 
-    private func price(_ s: String) {
+    private func price(_ k: String, _ s: String) {
         let q = s.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
-        js("__noAdsPrice('\(q)')")
+        js("__iapPrice('\(k)', '\(q)')")
     }
 
     private func js(_ code: String) {
