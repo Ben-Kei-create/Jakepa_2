@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.13.0
+// ジャン・マネー 試作 v0.14.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -23,8 +23,8 @@ let hadSave = false;
 // ジャーマネの最大は9999垓。それより上は増えない
 const MAX_J = 9999e20;
 let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
-const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1'});
-S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own}; S.dz.orn = {...S.dz.orn};
+const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1', font: 'fBase', pose: {jan: {dx: 0, dz: 0, ry: 0}, mane: {dx: 0, dz: 0, ry: 0}}});
+S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own, fBase: 1}; S.dz.orn = {...S.dz.orn}; S.dz.pose = {jan: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.jan || {})}, mane: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.mane || {})}};
 S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own};
 if (!(S.money <= MAX_J)) S.money = Number.isFinite(S.money) ? MAX_J : 0;
 function save() { S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -101,7 +101,7 @@ const AUTO_LV = [
   {d: 12, every: 0.7, share: 0.8, n: 2, unlock: true, ura: true},
   {d: 18, every: 0.35, share: 0.9, n: 2, unlock: true, ura: true},
 ];
-const dzCount = () => S.dz ? Object.keys(S.dz.own).filter(k => ['stage', 'char', 'coin', 'orn', 'glove', 'cos', 'size'].some(t => DZ[t].some(it => it.k === k && it.p > 0))).length : 0;
+const dzCount = () => S.dz ? Object.keys(S.dz.own).filter(k => ['stage', 'char', 'coin', 'orn', 'glove', 'cos', 'size', 'font'].some(t => DZ[t].some(it => it.k === k && it.p > 0))).length : 0;
 const autoLv = () => { const d = dzCount(); let i = 0; AUTO_LV.forEach((a, j) => { if (d >= a.d) i = j; }); return i; };
 const autoLine = () => { const i = autoLv(), a = AUTO_LV[i]; return `Lv${i + 1}・${a.every}秒ごと` + (a.ura ? '・拡張も' : a.unlock ? '・解放も' : ''); };
 let autoT = 0, autoToastT = 0;
@@ -263,7 +263,7 @@ function cells(x, z, r, fn) {
 }
 function reserve(p) { let top = 0; cells(p.x, p.z, p.r * 0.8, j => { top = Math.max(top, hmap[j]); }); cells(p.x, p.z, p.r * 0.8, j => { hmap[j] = top + p.h; }); p.ty = top; return top; }
 // 二人のまわりと、二人の前（カメラとのあいだ）には大きな物を置かない。記念像の足元も空ける
-const nearChar = (x, z, r) => Math.hypot(x + 0.62, z) < 0.46 + r || Math.hypot(x - 0.62, z) < 0.46 + r;
+const nearChar = (x, z, r) => Math.hypot(x - spots.jan.x, z - spots.jan.z) < 0.46 + r || Math.hypot(x - spots.mane.x, z - spots.mane.z) < 0.46 + r;
 const inFront = (x, z) => Math.abs(x) < 1.3 && z > -0.5 && z < 1.3;
 const nearBig = (x, z, r) => BIG.some((_, k) => k < 3 && Math.hypot(x - bigPos(k).x, z - bigPos(k).z) < 0.6 + r);
 function spot(r = 0.07, tier = 0) {
@@ -285,7 +285,7 @@ function split(n, soko = ul('soko')) { const out = []; let rest = n; for (let i 
 function spill(gain, from, who) {
   if (S.money >= MAX_J) { const over = S.money - MAX_J; S.money = MAX_J; gain = Math.max(0, gain - over); if (!maxHit) hitMax(); }
   // 王冠が上限まで並んだら、舞台はそれ以上増やさない（数字だけ増える。後で物置・ステージを広げて置けるようにする）
-  if (gather) return;
+  if (gather || S.pileOff) return;
   const crowns = pile.filter(p => p.tier === TOP && p.state !== 'gone').length; if (crowns >= CROWN_MAX) return;
   const out = split(gain, 0); out[TOP] = Math.min(out[TOP], CROWN_MAX - crowns); let k = 0; const total = out.reduce((a, b) => a + b, 0), gap = Math.min(0.025, 0.7 / Math.max(total, 1));
   out.forEach((n, tier) => { for (let j = 0; j < n; j++) {
@@ -297,6 +297,7 @@ function spill(gain, from, who) {
 function rebuild() {
   for (const p of pile) scene.remove(p.o); pile.length = 0; hmap.fill(0); merging = null; gather = null; roomba.bag = 0;
   bigN = Math.floor(S.money / BIG[0].v); renderBigs(-1);
+  if (S.pileOff) return;
   split(pileMoney()).forEach((n, tier) => { for (let j = 0; j < n; j++) {
     const p = makeObj(tier, 'jan'), s = spot(p.r, tier); p.x = s.x; p.z = s.z; reserve(p); p.y = p.ty;
     p.o.position.set(p.x, p.y, p.z); p.o.rotation.set((Math.random() - .5) * 0.25, p.yaw, (Math.random() - .5) * 0.25); pile.push(p);
@@ -403,7 +404,16 @@ function stepRoomba(dt) {
 // ================= キャラ =================
 const HANDS = ['rock', 'scissors', 'paper'], NAME = {jan: 'ジャン', mane: 'マネ'};
 const ONCE = ['saisho', 'jan', 'ken', 'pon', 'lose'];
-const chars = {}, spots = {jan: {x: -0.62, yaw: 1.2}, mane: {x: 0.62, yaw: -1.2}};
+const SPOT0 = {jan: {x: -0.62, yaw: 1.2}, mane: {x: 0.62, yaw: -1.2}};
+const chars = {}, spots = {jan: {x: -0.62, z: 0, yaw: 1.2}, mane: {x: 0.62, z: 0, yaw: -1.2}};
+// デザインの「配置」：二人の位置と向き（見た目だけ）
+const POSE_LIM = {dx: [-0.6, 0.6], dz: [-0.7, 0.5]};
+function applyPose() {
+  const P = S.dz?.pose; if (!P) return;
+  for (const k of ['jan', 'mane']) { const p = P[k], b = SPOT0[k]; spots[k].x = b.x + p.dx; spots[k].z = p.dz; spots[k].yaw = b.yaw + p.ry;
+    const c = chars[k]; if (c) { c.root.position.x = spots[k].x; c.root.position.z = spots[k].z; c.root.rotation.y = spots[k].yaw; } }
+  if (typeof glow !== 'undefined' && glow.visible && S.pick) { glow.position.x = spots[S.pick].x; glow.position.z = spots[S.pick].z; }
+}
 const loader = new GLTFLoader();
 // 両手のときは写した手にも同じ手を出させる
 function setHand(c, h) { c.root.traverse(o => { if (o.name.startsWith('hand_') && HANDS.includes(o.name.slice(5))) o.visible = o.name === 'hand_' + h; }); }
@@ -423,7 +433,7 @@ function load(key) {
       const hit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.8, 1.1), new THREE.MeshBasicMaterial({visible: false}));
       hit.position.y = 0.8; hit.userData.key = key; root.add(hit);
       const c = {key, root, mixer, actions, mats, hit, current: null};
-      root.position.x = spots[key].x; root.rotation.y = spots[key].yaw;
+      root.position.set(spots[key].x, 0, spots[key].z); root.rotation.y = spots[key].yaw;
       scene.add(root); setHand(c, 'rock'); play(c, 'idle', 0); res(c);
     }, rej));
   });
@@ -526,7 +536,9 @@ function buzz(kind = 'tap') {
   const l = $('hapL'); if (!l) return; const n = Array.isArray(pat) ? Math.ceil(pat.length / 2) : 1;
   for (let i = 0; i < n; i++) setTimeout(() => l.click(), i * 90);
 }
-function say(t) { const e = $('call'); e.textContent = t; e.classList.remove('pop'); void e.offsetWidth; if (!reduce && t) e.classList.add('pop'); }
+function say(t) { const e = $('call'); e.hidden = !!S.callOff; e.textContent = t; e.classList.remove('pop'); void e.offsetWidth; if (!reduce && t) e.classList.add('pop'); }
+// 掛け声の文字：設定で表示/非表示、デザインの「文字」で見た目を変える
+function callLook() { const e = $('call'); if (!e) return; e.className = 'call ' + (S.dz?.font || 'fBase'); e.hidden = !!S.callOff; }
 function stamp(kind, big, small) {
   const e = $('stamp'); e.className = 'stamp ' + kind; e.querySelector('b').textContent = big; e.querySelector('small').textContent = small || '';
   void e.offsetWidth; e.classList.add('go');
@@ -536,7 +548,7 @@ function choose(k) {
   if (S.pick === k && $('handJ').classList.contains('sel') + $('handM').classList.contains('sel')) return;
   S.pick = k; sfx('tap');
   $('handJ').classList.toggle('sel', k === 'jan'); $('handM').classList.toggle('sel', k === 'mane');
-  glow.visible = true; glow.position.x = spots[k].x;
+  glow.visible = true; glow.position.x = spots[k].x; glow.position.z = spots[k].z;
   charGlow();
   $('handJ').setAttribute('aria-pressed', k === 'jan'); $('handM').setAttribute('aria-pressed', k === 'mane');
   if (S.tut === 0) { S.tut = 1; coach(null); }
@@ -804,7 +816,7 @@ document.querySelectorAll('.sheet').forEach(sh => {
 
 // ================= 設定 =================
 let wipeArm = false;
-function renderSettings() { $('soundState').textContent = S.sound ? 'オン' : 'オフ'; $('vibState').textContent = S.vib ? 'オン' : 'オフ'; $('pipState').textContent = S.pip ? '表示' : '常に非表示'; wipeArm = false; $('wipeBtn').classList.remove('arm'); $('wipeState').textContent = ''; }
+function renderSettings() { $('pileState').textContent = S.pileOff ? 'オフ' : 'オン'; $('callState').textContent = S.callOff ? '非表示' : '表示'; $('soundState').textContent = S.sound ? 'オン' : 'オフ'; $('vibState').textContent = S.vib ? 'オン' : 'オフ'; $('pipState').textContent = S.pip ? '表示' : '常に非表示'; wipeArm = false; $('wipeBtn').classList.remove('arm'); $('wipeState').textContent = ''; }
 // 開発モード：設定の見出しを5回続けてタップすると合言葉の欄が出る（リリース前に必ず消す）
 if (DEV_BUILD) {
   let taps = 0, tapT = 0;
@@ -830,6 +842,8 @@ if (DEV_BUILD) {
   $('devOff').addEventListener('click', () => { devOn = false; try { localStorage.removeItem(DEV_KEY); } catch (e) {} devShow(); renderShop(); hud(); toast('開発モードを切りました'); });
   devShow();
 }
+$('pileBtn').addEventListener('click', () => { S.pileOff = !S.pileOff; save(); rebuildQuiet(); renderSettings(); sfx('tap'); });
+$('callBtn').addEventListener('click', () => { S.callOff = !S.callOff; save(); callLook(); renderSettings(); sfx('tap'); });
 $('pipBtn').addEventListener('click', () => { S.pip = !S.pip; save(); renderSettings(); Q.pipState(); sfx('tap'); });
 $('soundBtn').addEventListener('click', () => { S.sound = !S.sound; save(); renderSettings(); sfx('tap'); });
 $('vibBtn').addEventListener('click', () => { S.vib = !S.vib; save(); renderSettings(); sfx('tap'); buzz('win'); });
@@ -877,6 +891,9 @@ cv.addEventListener('pointerup', e => {
   if (moved > 8 || !quick) return;
   ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
   ray.setFromCamera(ndc, camera);
+  const ch = drops3.filter(d => d.st === 'idle').map(d => d.o.userData.hit);
+  if (ch.length) { const h = ray.intersectObjects(ch, false); if (h.length && chestTap3(h[0].object)) return; }
+  if (ev && ev.o && !ev.tapped && ray.intersectObject(ev.o, true).length) { evTap(); return; }
   const hits = ray.intersectObjects(Object.values(chars).map(c => c.hit), false);
   if (hits.length) choose(hits[0].object.userData.key);
 });
@@ -1095,7 +1112,17 @@ const DZ = {
   // 広さ：Lv1が最初の広さ、Lv10で最初の10倍。持っている中から選べる。Lv2から2本指でカメラを動かせる
   size: [1, 1.5, 2, 2.7, 3.5, 4.5, 5.6, 7, 8.5, 10].map((f, i) => ({k: 'sz' + (i + 1), name: `広さLv${i + 1}`, f, p: i ? Math.floor(1e5 * 10 ** i) : 0, sw: `radial-gradient(circle,#ffd23f ${Math.round(18 + i * 8)}%,#3b1d70 ${Math.round(20 + i * 8)}%)`})),
 };
-const DZ_TABS = [['stage', '場所'], ['char', 'キャラ'], ['coin', 'コイン'], ['orn', '置物'], ['glove', '手袋'], ['cos', '衣装'], ['size', '広さ']];
+// 掛け声の文字（フォント）
+DZ.font = [
+  {k: 'fBase', name: 'いつもの文字', p: 0, sw: 'linear-gradient(#fff,#ffd23f)'},
+  {k: 'fMaru', name: '丸い文字', p: 2e5, sw: 'radial-gradient(circle,#fff 40%,#ff7ab0 42%)'},
+  {k: 'fFude', name: '筆の文字', p: 2e6, sw: 'linear-gradient(135deg,#111 50%,#c0262d 50%)'},
+  {k: 'fManga', name: 'まんがの文字', p: 2e7, sw: 'linear-gradient(#ffe23a,#ff7a1a)'},
+  {k: 'fNeon', name: 'ネオンの文字', p: 2e8, sw: 'radial-gradient(circle,#bff 30%,#0af 60%,#102 62%)'},
+  {k: 'fGold', name: '金の文字', p: 2e9, sw: 'linear-gradient(#fff6c0,#ffd23f 45%,#a86a00)'},
+  {k: 'fRbw', name: '虹の文字', p: 3e10, sw: 'linear-gradient(90deg,#f55,#fd4,#4f7,#4cf,#b5f)'},
+];
+const DZ_TABS = [['stage', '場所'], ['char', 'キャラ'], ['pose', '配置'], ['coin', 'コイン'], ['orn', '置物'], ['glove', '手袋'], ['cos', '衣装'], ['font', '文字'], ['size', '広さ']];
 const designOpen = () => devOn || S.dz.open;
 let dzTab = null, maxHit = S.money >= MAX_J, maxShown = maxHit;
 function designTab() { const b = $('designBtn'), o = designOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'デザイン' : 'デザイン（まだ開いていません）'); }
@@ -1335,6 +1362,7 @@ function applyDesign() {
   hemi.color.setHex(L.sky); hemi.groundColor.setHex(L.gnd); rim.color.setHex(L.rim);
   if (scenK !== S.dz.stage || scenR !== PILE_R) { if (scenery) { scene.remove(scenery); scenery.traverse(o => { o.geometry?.dispose(); }); } scenery = buildScenery(S.dz.stage, PILE_R); scene.add(scenery); scenK = S.dz.stage; scenR = PILE_R; }
   applyChar('jan', S.dz.cL); applyChar('mane', S.dz.cR); for (const key in chars) applyCos(chars[key]);
+  callLook(); applyPose();
   const C = DZ.coin.find(c => c.k === S.dz.coin) || DZ.coin[0]; MAT.copper.color.setHex(C.c); MAT.copper.emissive.setHex(C.e);
   for (const it of DZ.orn) {
     const on = !!S.dz.orn[it.k];
@@ -1358,8 +1386,29 @@ function stepDesign(dt) {
 }
 // 置いた置物の下に物が埋まっていたら、積み直す
 function clearOrnSpot() { rebuildQuiet(); }
+function renderPose() {
+  const P = S.dz.pose, deg = r => Math.round(r * 180 / Math.PI);
+  const row = (k, nm) => `<div class="pose" data-pk="${k}"><h3>${nm}<small>${deg(P[k].ry) ? (deg(P[k].ry) > 0 ? '↺' : '↻') + Math.abs(deg(P[k].ry)) + '°' : ''}</small></h3>
+    <div class="pad"><button data-pm="dz:-1" aria-label="${nm}を奥へ">▲</button><button data-pm="dx:-1" aria-label="${nm}を左へ">◀</button><button data-pm="dx:1" aria-label="${nm}を右へ">▶</button><button data-pm="dz:1" aria-label="${nm}を手前へ">▼</button></div>
+    <div class="pad"><button data-pm="ry:1" aria-label="${nm}を左に回す">↺</button><button data-pm="ry:-1" aria-label="${nm}を右に回す">↻</button><button data-pm="reset" aria-label="${nm}をもとの位置に">もと</button></div></div>`;
+  $('dzList').innerHTML = row('jan', NAME.jan) + row('mane', NAME.mane);
+}
+let poseT = 0;
+function movePose(k, m) {
+  const p = S.dz.pose[k];
+  if (m === 'reset') { p.dx = p.dz = p.ry = 0; }
+  else { const [a, d] = m.split(':'), v = +d;
+    if (a === 'ry') p.ry = Math.round((p.ry + v * Math.PI / 12) * 1000) / 1000, p.ry = Math.max(-Math.PI, Math.min(Math.PI, p.ry));
+    else { p[a] = Math.max(POSE_LIM[a][0], Math.min(POSE_LIM[a][1], Math.round((p[a] + v * 0.1) * 100) / 100)); }
+    // 二人が重ならないようにする
+    const jx = SPOT0.jan.x + S.dz.pose.jan.dx, mx = SPOT0.mane.x + S.dz.pose.mane.dx;
+    if (mx - jx < 0.55 && Math.abs(S.dz.pose.jan.dz - S.dz.pose.mane.dz) < 0.5 && a === 'dx') { p.dx -= v * 0.1; p.dx = Math.round(p.dx * 100) / 100; buzz('tap'); } }
+  applyPose(); sfx('tap'); save(); renderPose();
+  clearTimeout(poseT); poseT = setTimeout(() => { if (!gather && !merging) rebuildQuiet(); }, 700);
+}
 function renderDesign() {
   $('dzTabs').innerHTML = DZ_TABS.map(([k, n]) => `<button data-dt="${k}" class="${dzTab === k ? 'on' : ''}" role="tab" aria-selected="${dzTab === k}">${n}</button>`).join('');
+  if (dzTab === 'pose') { renderPose(); return; }
   const h = have(), list = DZ[dzTab]; let seen = true;
   $('dzList').innerHTML = list.map((it, i) => {
     const own = !!S.dz.own[it.k] || it.p === 0, show = devOn || i === 0 || own || seen; if (!own) seen = false;
@@ -1380,6 +1429,7 @@ function useDz(k) {
 }
 $('dzTabs').addEventListener('click', e => { const b = e.target.closest('[data-dt]'); if (!b || b.dataset.dt === dzTab) return; dzTab = b.dataset.dt; sfx('tap'); renderDesign(); $('dzList').scrollTop = 0; });
 $('dzList').addEventListener('click', e => {
+  const pm = e.target.closest('[data-pm]'); if (pm) { movePose(pm.closest('[data-pk]').dataset.pk, pm.dataset.pm); return; }
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.du) { useDz(b.dataset.du); return; }
   const it = DZ[dzTab].find(x => x.k === b.dataset.dk); if (!it || S.dz.own[it.k] || have() < it.p) return;
@@ -1625,6 +1675,12 @@ const EVS = [
     step(e, t) { const w = Math.min(3, Math.floor(t / 0.8) + 1); while (e.wave < w) { e.wave++; rainFx(e.n * 10); gift(e.n / 3, (Math.random() - .5) * 2); sfx('coin'); } } },
 ];
 let evT = 45 + Math.random() * 45, ev = null, evNext = 0;
+// 出てきた猫・ルンバ・ドローン・恐竜をタップすると、一度だけお金をくれる
+function evTap() {
+  ev.tapped = 1; const p = new THREE.Vector3(); ev.o.getWorldPosition(p); const n = evBase() * (ev.d.k === 'dino' ? 8 : 3);
+  const tier = fxTier(n); for (let i = 0; i < 10; i++) { const a = Math.random() * Math.PI * 2; fxAdd(tier, new THREE.Vector3(p.x, Math.min(p.y + 0.4, 2.5), Math.max(p.z, -1)), new THREE.Vector3(Math.cos(a) * 0.8, 2.4 + Math.random(), Math.sin(a) * 0.4 + 0.4), 1.4); }
+  gift(n, p.x / 0.45); sfx(ev.d.k === 'cat' || ev.d.k === 'roomba' ? 'meow' : 'coin'); buzz('win'); for (const k in chars) face(chars[k], 'happy');
+}
 function startEv(k) {
   if (ev) endEv();
   const d = k ? EVS.find(x => x.k === k) : (() => { let r = Math.random() * EVS.reduce((a, x) => a + x.w, 0); return EVS.find(x => (r -= x.w) < 0) || EVS[0]; })();
@@ -1819,10 +1875,9 @@ function rankUi(up) {
 // ---- 宝箱：3回タップ。タップのたびに色が上がることがある（銅→銀→金→虹） ----
 const RAR = [{name: '銅の宝箱', m: 30}, {name: '銀の宝箱', m: 100}, {name: '金の宝箱', m: 400}, {name: '虹の宝箱', m: 1500}];
 function chestAdd(r) { S.chests.push(Math.max(0, Math.min(3, r))); save(); }
-let cst = null;
 function freeDz() {
   if (!S.dz.open) return null; const all = [];
-  for (const t of ['stage', 'char', 'coin', 'orn', 'glove', 'cos']) for (const it of DZ[t]) if (it.p > 0 && !S.dz.own[it.k]) all.push(it);
+  for (const t of ['stage', 'char', 'coin', 'orn', 'glove', 'cos', 'font']) for (const it of DZ[t]) if (it.p > 0 && !S.dz.own[it.k]) all.push(it);
   all.sort((a, b) => a.p - b.p); return all.length ? all[Math.random() * Math.min(3, all.length) | 0] : null;
 }
 function chestReward(r) {
@@ -1836,42 +1891,80 @@ function chestReward(r) {
   if (give.hs) lines.push('出す手：' + give.hs.name);
   return {give, lines};
 }
-function chestShow(r0) {
-  const seq = []; let r = r0; for (let i = 0; i < 3; i++) { if (r < 3 && Math.random() < [0.3, 0.22, 0.14][i]) r++; seq.push(r); }
-  cst = {r: r0, seq, taps: 0, busy: false};
-  const x = $('chestx'); x.className = 'chestx on'; x.dataset.r = r0; x.setAttribute('aria-hidden', 'false'); $('cName').textContent = ''; $('cLines').innerHTML = '';
-  sfx('pop'); buzz('tap');
+// ---- 宝箱：空から3Dで落ちてくる。タップするとふたが開いてお金が飛び出す（銅→銀→金→虹。たたいた瞬間に色が上がることがある） ----
+const CHM = [[0xc47a3c, 0x2a1000, 0xf0b878], [0xe8eef6, 0x262a32, 0xffffff], [0xffd23f, 0x5a3a00, 0xfff3a0], [0xff7ad0, 0x3a0a40, 0xffffff]];
+const BEAM = [0xffb070, 0xe0f0ff, 0xffe27a, 0xffffff];
+const drops3 = [], DROP_MAX = 3, DROP_X = [-0.28, 0.34, -0.86, 0.9];
+const CG = {};
+const cg = (k, f) => CG[k] || (CG[k] = f());
+function chestMesh(r) {
+  const g = new THREE.Group(), [c, e, t] = CHM[r], body = lam(c, e), trim = lam(t, e), inner = new THREE.MeshBasicMaterial({color: 0xfff2b0});
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; };
+  const box = new THREE.Group(); g.add(box);
+  box.add(add(cg('b', () => new THREE.BoxGeometry(0.42, 0.22, 0.28)), body, 0, 0.11, 0));
+  for (const x of [-0.14, 0.14]) box.add(add(cg('bs', () => new THREE.BoxGeometry(0.045, 0.226, 0.286)), trim, x, 0.11, 0));
+  box.add(add(cg('br', () => new THREE.BoxGeometry(0.43, 0.03, 0.29)), trim, 0, 0.212, 0));
+  box.add(add(cg('in', () => new THREE.BoxGeometry(0.38, 0.01, 0.24)), inner, 0, 0.215, 0));
+  const lock = add(cg('lk', () => new THREE.BoxGeometry(0.07, 0.08, 0.03)), trim, 0, 0.19, 0.15); box.add(lock);
+  const lid = new THREE.Group(); lid.position.set(0, 0.227, -0.14); g.add(lid);
+  const dome = add(cg('d', () => new THREE.CylinderGeometry(0.14, 0.14, 0.42, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2)), body, 0, 0, 0.14); lid.add(dome);
+  for (const x of [-0.14, 0.14]) lid.add(add(cg('ds', () => new THREE.CylinderGeometry(0.146, 0.146, 0.045, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2)), trim, x, 0, 0.14));
+  const beamM = new THREE.MeshBasicMaterial({color: BEAM[r], transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false});
+  const beam = add(cg('bm', () => new THREE.CylinderGeometry(0.16, 0.24, 2.6, 16, 1, true)), beamM, 0, 1.3, 0); g.add(beam);
+  const hit = add(cg('hit', () => new THREE.BoxGeometry(0.8, 0.7, 0.7)), new THREE.MeshBasicMaterial({visible: false}), 0, 0.25, 0); g.add(hit);
+  g.userData = {box, lid, body, trim, beam, beamM, hit, lock};
+  return g;
 }
-function chestFlash(t) { const f = $('cflash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); if (t) { const u = $('cup'); u.textContent = t; u.classList.remove('go'); void u.offsetWidth; u.classList.add('go'); } }
-function chestTap() {
-  if (!cst || cst.busy || cst.taps >= 3) return; cst.taps++;
-  const nr = cst.seq[cst.taps - 1], x = $('chestx'), b = $('cbox');
-  b.classList.remove('shk'); void b.offsetWidth; b.classList.add('shk');
-  if (nr > cst.r) { cst.r = nr; x.dataset.r = nr; chestFlash(RAR[nr].name.slice(0, 1) + '！'); sfx('rup'); buzz('win'); } else { sfx('tick' + cst.taps); buzz('tap'); }
-  x.classList.toggle('t1', cst.taps === 1); x.classList.toggle('t2', cst.taps === 2);
-  if (cst.taps === 3) { cst.busy = true; setTimeout(chestOpen, reduce ? 60 : 450); }
+function chestColor(d, r) { const [c, e, t] = CHM[r], u = d.o.userData; u.body.color.setHex(c); u.body.emissive.setHex(e); u.trim.color.setHex(t); u.trim.emissive.setHex(e); u.beamM.color.setHex(BEAM[r]); d.r = r; }
+function chestSync() {
+  if (drops3.filter(d => d.st !== 'gone').length >= DROP_MAX) return;
+  const shown = drops3.filter(d => d.st !== 'gone').length; if (S.chests.length <= shown) return;
+  const used = new Set(drops3.filter(d => d.st !== 'gone').map(d => d.slot)), slot = [0, 1, 2, 3].find(i => !used.has(i));
+  const r0 = S.chests[shown], o = chestMesh(r0), x = DROP_X[slot] * Math.min(1, PILE_R / 2.62 + 0.2), z = 0.95 + (slot % 2) * 0.12;
+  const d = {o, r0, r: r0, slot, x, z, st: 'fall', t: 0, y: 3.4 + Math.random() * 0.6, v: 0, bounce: 0, yaw: (Math.random() - 0.5) * 0.8};
+  o.position.set(x, d.y, z); o.rotation.y = d.yaw; o.scale.setScalar(1.35); scene.add(o); drops3.push(d); sfx('whoosh');
 }
-function chestOpen() {
-  if (!cst) return; const x = $('chestx'), r = cst.r, rw = chestReward(r); cst.rw = rw;
-  x.classList.remove('t1', 't2'); x.classList.add('open'); chestFlash(); sfx('open'); buzz('big'); if (r >= 2) shake(0.05, 0.1);
-  $('cName').textContent = RAR[r].name; $('cLines').innerHTML = rw.lines.map(l => `<div>${l}</div>`).join('');
-  const first = $('cLines').firstChild, j = rw.give.j, t0 = performance.now(), dur = reduce ? 0 : 800;
-  const tick = () => { const k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1; if (first) first.textContent = '+' + fmt(j * (1 - (1 - k) ** 3)) + 'J'; if (k < 1 && cst) requestAnimationFrame(tick); };
-  tick(); cst.busy = false;
+function chestTap3(obj) {
+  const d = drops3.find(q => q.o.userData.hit === obj); if (!d || d.st !== 'idle') return false;
+  d.st = 'shake'; d.t = 0; d.up = d.r < 3 && Math.random() < [0.3, 0.2, 0.12][d.r]; sfx('tick1'); buzz('tap'); unlockAudio(); return true;
 }
-function chestOk() {
-  if (!cst || !cst.rw) return; const g = cst.rw.give;
-  if (g.tix) S.tix.win = (S.tix.win || 0) + g.tix;
-  if (g.dz) S.dz.own[g.dz.k] = 1;
-  if (g.hs) S.hs.own[g.hs.k] = 1;
-  S.chests.shift(); cst = null; const x = $('chestx'); x.className = 'chestx'; x.setAttribute('aria-hidden', 'true');
-  gift(g.j); burst(spots[S.pick || 'jan'].x, 14, g.j); sfx('win'); setTimeout(() => sfx('coin'), 220); save(); hud();
-  pumpT = -0.6;
+function chestFountain(d, amount) {
+  const t = fxTier(amount), n = t >= 7 ? 6 : t >= 4 ? 12 : 22, y = d.o.position.y + 0.3;
+  for (let i = 0; i < n; i++) { const tier = t > 0 && i % 3 === 2 ? t - 1 : t, paper = tier === 2 || tier === 3, a = Math.random() * Math.PI * 2, sp = 0.4 + Math.random() * 0.6;
+    fxAdd(tier, new THREE.Vector3(d.x + (Math.random() - .5) * .15, y, d.z), new THREE.Vector3(Math.cos(a) * sp, 2.6 + Math.random() * 1.6, Math.sin(a) * sp * 0.6 + 0.2), paper ? 2.4 : 1.5); }
 }
-$('cbox').addEventListener('click', chestTap);
-$('cbox').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chestTap(); } });
-$('chestx').addEventListener('click', e => { if (e.target === $('chestx') || e.target.classList.contains('cwrap')) chestTap(); });
-$('cOk').addEventListener('click', e => { e.stopPropagation(); chestOk(); });
+function chestOpen3(d) {
+  d.st = 'open'; d.t = 0; const rw = chestReward(d.r).give, i = S.chests.indexOf(d.r0); if (i >= 0) S.chests.splice(i, 1); else S.chests.shift();
+  if (rw.tix) S.tix.win = (S.tix.win || 0) + rw.tix;
+  if (rw.dz) S.dz.own[rw.dz.k] = 1;
+  if (rw.hs) S.hs.own[rw.hs.k] = 1;
+  const from = d.x / 0.45; S.money += rw.j; spill(rw.j, from, S.pick); gainPop(rw.j, true); hud(true); save();
+  chestFountain(d, rw.j); sfx('open'); buzz('big'); setTimeout(() => sfx('coin'), 200); if (d.r >= 2) { shake(0.05, 0.12); rainFx(rw.j); }
+  const extra = [rw.tix && `10秒勝ちっぱなし ×${rw.tix}`, rw.dz && 'デザイン：' + rw.dz.name, rw.hs && '出す手：' + rw.hs.name].filter(Boolean);
+  if (d.r === 3) banner('虹の宝箱！', 'ms'); if (extra.length) setTimeout(() => toast(extra.join('　')), 500);
+  for (const k in chars) face(chars[k], 'happy');
+}
+function stepChests(dt) {
+  const tm = clock.elapsedTime;
+  for (const d of drops3) {
+    d.t += dt; const u = d.o.userData, base = surf(d.x, d.z, 0.25);
+    if (d.r === 3 && d.st !== 'gone') { u.body.color.setHSL((tm * 0.4) % 1, 0.8, 0.62); u.beamM.color.setHSL((tm * 0.4 + 0.3) % 1, 0.7, 0.7); }
+    if (d.st === 'fall') { d.v -= 9.8 * dt; d.y += d.v * dt; d.o.rotation.y = d.yaw + d.t * 2;
+      if (d.y <= base) { d.y = base; if (d.bounce < 2 && d.v < -1.2) { d.v = -d.v * 0.32; d.bounce++; sfx(d.bounce === 1 ? 'thud' : 'tick1'); if (d.bounce === 1) shake(0.03); } else { d.st = 'idle'; d.t = 0; d.v = 0; } }
+      d.o.position.set(d.x, d.y, d.z); }
+    else if (d.st === 'idle') { d.y += (base - d.y) * Math.min(1, dt * 8); const w = (d.t % 2.4) < 0.4 ? Math.sin(d.t * 40) * 0.06 * (1 - (d.t % 2.4) / 0.4) : 0;
+      d.o.position.set(d.x, d.y + Math.abs(Math.sin(d.t * 2)) * 0.03, d.z); d.o.rotation.set(0, d.yaw + Math.sin(d.t * 0.8) * 0.15, w); u.lid.rotation.x = w ? -0.15 : 0;
+      u.beamM.opacity = 0.16 + 0.1 * Math.sin(d.t * 3); u.beam.rotation.y += dt; }
+    else if (d.st === 'shake') { const k = Math.min(1, d.t / 0.45); d.o.rotation.z = Math.sin(d.t * 55) * 0.12 * (1 - k * 0.5); d.o.position.y = d.y + Math.sin(k * Math.PI) * 0.12; d.o.scale.setScalar(1.35 * (1 + Math.sin(k * Math.PI) * 0.12));
+      if (d.up && d.t > 0.26) { d.up = false; chestColor(d, d.r + 1); sfx('rup'); buzz('win'); u.beamM.opacity = 0.6; }
+      if (d.t >= 0.45) { d.o.rotation.z = 0; d.o.position.y = d.y; chestOpen3(d); } }
+    else if (d.st === 'open') { const k = Math.min(1, d.t / 0.3); u.lid.rotation.x = -1.95 * (1 - (1 - k) ** 3); u.beamM.opacity = 0.5 * (1 - Math.min(1, d.t / 1.4)); u.lock.visible = false;
+      d.o.scale.setScalar(1.35 * (1 + Math.max(0, 0.15 - d.t) )); if (d.t > 1.3) { d.st = 'gone'; d.t = 0; } }
+    else if (d.st === 'gone') { const k = Math.min(1, d.t / 0.4); d.o.scale.setScalar(1.35 * (1 - k) + 0.001); d.o.position.y = d.y + k * 0.3; if (k >= 1) d.dead = true; }
+  }
+  for (let i = drops3.length - 1; i >= 0; i--) if (drops3[i].dead) { scene.remove(drops3[i].o); drops3.splice(i, 1); }
+}
+function chestsClear() { for (const d of drops3) scene.remove(d.o); drops3.length = 0; }
 // ---- 今日のミッション（毎日3つ。ぜんぶ達成でもう1箱） ----
 const MS = [
   {k: 'round', t: n => `じゃんけんを${n}回`, g: [30, 60, 120]},
@@ -1931,20 +2024,20 @@ function msCheck() {
 }
 // ---- 出す順番：おかえり→宝箱。シートや別の画面が開いている間は待つ ----
 let pumpT = 0, msWas = false;
-const busyUi = () => !started || $('modal').classList.contains('on') || cst || openSheet || (Q && Q.isOpen()) || $('coach').classList.contains('on');
+const busyUi = () => !started || $('modal').classList.contains('on') || openSheet || (Q && Q.isOpen()) || $('coach').classList.contains('on');
 function stepDopa(dt) {
   pumpT += dt; if (pumpT < 0.5) return; pumpT = 0;
   if (!S.dly || S.dly.d !== DAY()) { if (msOpen()) dlyRoll(); }
   const mo = msOpen(); if (mo !== msWas) { if (mo && msWas !== null && started && S.rounds >= 5 && !devOn) { toast('ミッションが開きました'); sfx('win'); } msWas = mo; msTab(); if (mo) dlyRoll(); }
   if (busyUi()) return;
-  if (S.chests.length) chestShow(S.chests[0]);
+  chestSync();
 }
 function dopaInit() {
   S.xp = S.xp || 0; S.rank = S.rank || 1; S.chests = [...(S.chests || [])]; delete S.lb;
   if (S.ms == null) S.ms = MSL.filter(m => S.money >= m[0]).length;
   msWas = msOpen(); fevShown = fevLv(); fevApply(true); rankUi(); msTab(); if (msOpen()) dlyRoll();
 }
-function dopaReset() { S.xp = 0; S.rank = 1; S.chests = []; S.dly = null; S.ms = 0; chanceOff(); fevShown = 0; fevApply(true); rankUi(); msWas = false; msTab(); }
+function dopaReset() { S.xp = 0; S.rank = 1; S.chests = []; chestsClear(); S.dly = null; S.ms = 0; chanceOff(); fevShown = 0; fevApply(true); rankUi(); msWas = false; msTab(); }
 
 // ================= ループ =================
 const clock = new THREE.Clock();
@@ -1954,7 +2047,7 @@ renderer.setAnimationLoop(() => {
   { const now = Date.now(); if (started && now - wallT > 5000) welcomeBack(); wallT = now; }
   if (started) { roundT += dt; while (steps.length && steps[0].s <= roundT) steps.shift().fn(); }
   for (const k in chars) chars[k].mixer.update(dt);
-  stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt); stepExtra(dt); stepDopa(dt);
+  stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt); stepExtra(dt); stepDopa(dt); stepChests(dt);
   if (winT > 0) { winT = Math.max(0, winT - dt); const c = $('winChip'), sec = Math.ceil(winT); c.hidden = !winT; if (c.dataset.s != sec) { c.dataset.s = sec; c.textContent = '勝ちっぱなし ' + sec; if (!winT && openSheet === 'shop') renderShop(); } }
   if (started && questOpen()) { questT += dt; if (questT >= QUEST_SEC) { questT -= QUEST_SEC; questEarn(); } }
   pulse += dt; if (glow.visible) { beamMat.opacity = 0.42 + 0.18 * Math.sin(pulse * 5); halo.rotation.z += dt; }

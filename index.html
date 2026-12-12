@@ -8,8 +8,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>ジャン・マネー</title>
 <meta name="claude:search" content="スマホ縦画面のゲーム「ジャン・マネー」の試作版。赤いジャンと青いマネが自動でじゃんけんを続け、勝つと思う方をキャラか下のグー・チョキ・パーの札で選ぶ（最初はジャン）。選んだ方の出し方をグー多め・チョキ多め・パー多めから選べる。当たると連勝倍率が上がり、あいこは「あいこで」「しょ」で続いて倍率が上がる。外れてもお金は減らない。稼いだお金は舞台に積もり、コイン・札束・金の延べ棒・王冠と見た目が変わる。下のメニューはショップ・クエスト・デザイン・設定で、最初はショップだけ開く。ショップの強化は10個から始まり、鍵を1つ開けるたびに次の1つが現れる。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=M+PLUS+1p:wght@500;800&display=swap">
+<style>
+@font-face{font-family:'DotGothic16';src:url(fonts/dot.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'M PLUS 1p';src:url(fonts/mp500.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'M PLUS 1p';src:url(fonts/mp800.woff2) format('woff2');font-weight:800;font-display:swap}
+</style>
 <style>
 /* VOICE: ゲーム。短く、にぎやか。数字が主役
    IDEA: ゲーセンの筐体を手のひらに。上の真ん中に財布、真ん中に舞台、下に2人が出した手の札
@@ -421,48 +424,8 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
 .bnr.rk b{color:#9ff0ff;text-shadow:3px 3px 0 #0a2a5a,0 0 20px rgba(60,220,255,.9)}
 .bnr.ms b{color:var(--gold);text-shadow:3px 3px 0 #7a1a2a,0 0 24px rgba(255,210,63,.95)}
 .bnr.mi b{font-size:clamp(26px,7vw,38px);color:#a6ff6a;text-shadow:2px 2px 0 #0d4a24,0 0 14px rgba(166,255,106,.8)}
-.chestx{position:fixed;inset:0;z-index:21;display:none;place-items:center;background:rgba(5,0,15,.8);overflow:hidden;-webkit-tap-highlight-color:transparent}
-.chestx.on{display:grid}
-.chestx[data-r="0"]{--c1:#c47a3c;--c2:#7a3a16;--c3:#f0b878;--rc:rgba(232,150,80,.9)}
-.chestx[data-r="1"]{--c1:#eef3fa;--c2:#8a96a8;--c3:#ffffff;--rc:rgba(220,235,255,.9)}
-.chestx[data-r="2"]{--c1:#ffd23f;--c2:#b07a10;--c3:#fff3a0;--rc:rgba(255,210,63,.95)}
-.chestx[data-r="3"]{--c1:#ff7ad0;--c2:#5a3aff;--c3:#ffffff;--rc:rgba(255,255,255,.95)}
 .cwrap{position:relative;width:min(340px,92vw);min-height:440px;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.chestx .rays{position:absolute;left:50%;top:150px;width:560px;height:560px;margin:-280px 0 0 -280px;border-radius:50%;background:repeating-conic-gradient(var(--rc) 0 8deg,transparent 8deg 22deg);opacity:0;transform:scale(.3);transition:opacity .3s,transform .5s;-webkit-mask:radial-gradient(circle,#000 18%,transparent 66%);mask:radial-gradient(circle,#000 18%,transparent 66%);pointer-events:none}
-.chestx[data-r="3"] .rays{background:repeating-conic-gradient(#f55 0 6deg,transparent 6deg 12deg,#fd4 12deg 18deg,transparent 18deg 24deg,#4cf 24deg 30deg,transparent 30deg 36deg)}
-.chestx.t1 .rays{opacity:.3;transform:scale(.55)}
-.chestx.t2 .rays{opacity:.5;transform:scale(.8)}
-.chestx.open .rays{opacity:.95;animation:crays 7s linear infinite}
-@keyframes crays{from{transform:scale(1.1) rotate(0)}to{transform:scale(1.1) rotate(360deg)}}
-.cbox{position:relative;width:150px;height:124px;margin-top:90px;cursor:pointer;touch-action:manipulation;filter:drop-shadow(0 12px 14px rgba(0,0,0,.6))}
-.cbox:focus-visible{outline:3px solid var(--gold);outline-offset:6px;border-radius:12px}
-.cbox i{position:absolute;display:block}
-.cbox .body{left:0;right:0;bottom:0;height:74px;border-radius:6px 6px 12px 12px;background:linear-gradient(180deg,var(--c1),var(--c2));box-shadow:inset 0 0 0 5px var(--c3),inset 0 -12px 0 rgba(0,0,0,.25)}
-.cbox .body::before{content:"";position:absolute;left:28px;top:0;bottom:0;width:10px;background:var(--c3);opacity:.7}
-.cbox .body::after{content:"";position:absolute;right:28px;top:0;bottom:0;width:10px;background:var(--c3);opacity:.7}
-.cbox .lid{left:-5px;right:-5px;top:0;height:56px;border-radius:44px 44px 6px 6px;background:linear-gradient(180deg,var(--c1),var(--c2));box-shadow:inset 0 0 0 5px var(--c3),inset 0 9px 0 rgba(255,255,255,.28);transform-origin:20% 100%;transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
-.cbox .lock{left:50%;top:42px;width:26px;height:30px;margin-left:-13px;border-radius:5px;background:var(--c3);box-shadow:inset 0 0 0 3px rgba(0,0,0,.25);transition:opacity .2s}
-.cbox .lock::after{content:"";position:absolute;left:10px;top:9px;width:6px;height:11px;border-radius:3px;background:rgba(0,0,0,.45)}
-.chestx[data-r="3"] .cbox .body,.chestx[data-r="3"] .cbox .lid{background:linear-gradient(90deg,#f55,#fd4,#4f7,#4cf,#b5f,#f55);background-size:200% 100%;animation:rbw 1s linear infinite}
-.cbox.shk{animation:cshk .38s ease-out}
-@keyframes cshk{15%{transform:rotate(-9deg) scale(1.06)}35%{transform:rotate(8deg) scale(1.1)}55%{transform:rotate(-5deg) scale(1.04)}75%{transform:rotate(3deg)}100%{transform:none}}
-.chestx.open .cbox{cursor:default}
-.chestx.open .cbox .lid{transform:translate(-14px,-58px) rotate(-28deg)}
-.chestx.open .cbox .lock{opacity:0}
-.chestx .flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
-.chestx .flash.go{animation:cflash .45s ease-out}
-@keyframes cflash{from{opacity:.85}to{opacity:0}}
-.chestx .cup{position:absolute;top:40px;left:0;right:0;text-align:center;font:400 44px "DotGothic16",monospace;color:var(--c3);text-shadow:3px 3px 0 rgba(0,0,0,.7),0 0 20px var(--rc);opacity:0;pointer-events:none}
-.chestx .cup.go{animation:bnrCh .9s ease-out}
-.ctap{margin-top:22px;font:400 22px "DotGothic16",monospace;color:#fff;letter-spacing:.1em;animation:ctap .7s ease-in-out infinite}
 @keyframes ctap{50%{transform:translateY(4px);opacity:.6}}
-.chestx.open .ctap{display:none}
-.cres{display:none;margin-top:18px;text-align:center;width:100%;position:relative}
-.chestx.open .cres{display:block;animation:pop .3s ease-out}
-.cres h2{margin:0 0 6px;font:400 26px "DotGothic16",monospace;color:var(--c3);text-shadow:2px 2px 0 rgba(0,0,0,.7)}
-.cres #cLines div{font:400 22px "DotGothic16",monospace;color:var(--gold);margin:4px 0;text-shadow:2px 2px 0 #3a0a1a}
-.cres #cLines div:first-child{font-size:32px}
-.cres button{width:100%;min-height:54px;margin-top:14px;background:var(--gold);color:#2a1650;font-size:18px}
 .ci{display:inline-block;width:20px;height:16px;border-radius:6px 6px 3px 3px;background:#c47a3c;box-shadow:inset 0 -4px 0 rgba(0,0,0,.3),inset 0 0 0 2px rgba(255,255,255,.3);vertical-align:-2px;margin-right:6px}
 .ci.r1{background:#dfe8f5}.ci.r2{background:#ffd23f}.ci.r3{background:linear-gradient(90deg,#f55,#fd4,#4cf,#b5f)}
 .row.ms .pg{height:6px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:6px;overflow:hidden}
@@ -473,7 +436,23 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
 .buy.claim:not(:disabled){background:#a6ff6a;color:#0d3a18}
 .bar.five{grid-template-columns:repeat(5,1fr)}
 .bar.five .tab{font-size:11px}
-@media (prefers-reduced-motion: reduce){.fevfx,.chancefx,.chip.fev,.wallet .rank u,.row.ms.ok,.chestx .rays,.ctap{animation:none!important}.bnr.go,.bnr.ch.go{animation:tst 1.2s ease-out forwards}}
+@media (prefers-reduced-motion: reduce){.fevfx,.chancefx,.chip.fev,.wallet .rank u,.row.ms.ok,.ctap{animation:none!important}.bnr.go,.bnr.ch.go{animation:tst 1.2s ease-out forwards}}
+
+/* v0.14 掛け声の文字（デザインの「文字」） */
+.call[hidden]{display:none}
+.call.fMaru{font:800 clamp(44px,13vw,72px)/1 "Hiragino Maru Gothic ProN","M PLUS 1p",sans-serif;color:#fff;text-shadow:0 5px 0 #ff5a9a,0 0 16px rgba(255,140,190,.8)}
+.call.fFude{font:900 clamp(48px,14vw,78px)/1 "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;color:#111;-webkit-text-stroke:2px #fff;text-shadow:5px 5px 0 #c0262d;letter-spacing:.04em}
+.call.fManga{font:800 clamp(48px,14vw,80px)/1 "M PLUS 1p","Hiragino Sans",sans-serif;color:#ffe23a;-webkit-text-stroke:3px #2a0a14;text-shadow:6px 6px 0 #2a0a14;transform:skewX(-8deg);font-style:italic}
+.call.fNeon{font:500 clamp(44px,13vw,72px)/1 "M PLUS 1p","Hiragino Sans",sans-serif;color:#e8ffff;text-shadow:0 0 4px #fff,0 0 12px #3cf,0 0 26px #0af,0 0 44px #08f}
+.call.fGold{font:800 clamp(48px,14vw,78px)/1 "M PLUS 1p","Hiragino Sans",sans-serif;background:linear-gradient(#fffbe0,#ffd23f 45%,#b07400 55%,#ffe27a);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#ffd23f;text-shadow:none;filter:drop-shadow(3px 4px 0 #5a2a00) drop-shadow(0 0 10px rgba(255,210,63,.7))}
+.call.fRbw{font:800 clamp(48px,14vw,78px)/1 "M PLUS 1p","Hiragino Sans",sans-serif;background:linear-gradient(90deg,#f55,#fd4,#4f7,#4cf,#b5f,#f55);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#fff;text-shadow:none;filter:drop-shadow(3px 4px 0 #2a0a3a);animation:rbw 1.2s linear infinite}
+.call.fRbw.pop{animation:pop .22s ease-out,rbw 1.2s linear infinite}
+/* v0.14 デザインの「配置」 */
+.pose{padding:12px 6px 14px;border-bottom:1px solid rgba(255,255,255,.08)}
+.pose h3{margin:0 0 8px;font-size:18px;display:flex;gap:10px;align-items:baseline}.pose h3 small{font-size:13px;opacity:.7}
+.pose .pad{display:flex;gap:8px;margin-top:6px}
+.pose .pad button{flex:1;min-height:46px;border-radius:12px;border:0;background:rgba(255,255,255,.1);color:#fff;font:700 20px/1 "M PLUS 1p",sans-serif;touch-action:manipulation}
+.pose .pad button:active{background:var(--gold);color:#2a0a3a}
 </style>
 </head>
 <body>
@@ -561,6 +540,8 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
   <div class="set">
     <button id="soundBtn">音<span id="soundState">オン</span></button>
     <button id="vibBtn">振動<span id="vibState">オン</span></button>
+    <button id="pileBtn">積もるお金の演出<span id="pileState">オン</span></button>
+    <button id="callBtn">掛け声の文字<span id="callState">表示</span></button>
     <button id="pipBtn">クエスト中のワイプ<span id="pipState">表示</span></button>
     <button id="handsBtn">グー・チョキ・パーの札<span id="handsState">表示</span></button>
     <button id="tutBtn">遊び方のヒントをもう一度<span>›</span></button>
@@ -584,10 +565,9 @@ body.chance.geki .chancefx{background:radial-gradient(ellipse at 50% 45%,transpa
   <p class="note">勝つと思うキャラか、下のグー・チョキ・パーの札をタップして選びます。2本指でつまむと、引いて舞台全体を見られます。ドラッグで視点を回せます。</p>
 </section>
 <input type="checkbox" switch id="hap" aria-hidden="true" tabindex="-1" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"><label for="hap" id="hapL" aria-hidden="true" style="position:fixed;left:-99px;top:0;opacity:0;pointer-events:none"></label>
-<div class="chestx" id="chestx" aria-hidden="true"><div class="flash" id="cflash"></div><div class="cwrap"><div class="rays"></div><div class="cup" id="cup"></div><div class="cbox" id="cbox" role="button" tabindex="0" aria-label="宝箱をたたく"><i class="body"></i><i class="lid"></i><i class="lock"></i></div><div class="ctap">TAP!</div><div class="cres"><h2 id="cName"></h2><div id="cLines"></div><button id="cOk">受け取る</button></div></div></div>
 <div class="modal" id="modal"><div class="box"><h2 id="mTitle"></h2><p id="mText"></p><div class="big" id="mBig"></div><button id="mOk">受け取る</button></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 <script type="module" src="./game.js"></script>
 </body>
 </html>
