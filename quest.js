@@ -1,4 +1,4 @@
-// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.22.0
+// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.23.0
 // game.js から api を受け取って動く。全120ステージ＝12章×10。いま遊べるのは第1章「いえ」から第6章「日本制覇・東」まで
 const $ = id => document.getElementById(id);
 const HANDS = ['rock', 'scissors', 'paper'];
@@ -4530,7 +4530,7 @@ export function questInit(api) {
     const n = st.n, first = n >= Q().clear, S = st.S;
     st.fx.f.dead = true; bubbleClear();
     talk(S.after, () => {
-      const g0 = first ? reward(n) : Math.floor(reward(n) / 5), lv0 = tot();
+      const cap = api.perRound ? api.perRound() * (60 + 6 * n) : Infinity, g0 = Math.max(1, Math.floor(Math.min(reward(n), cap) / (first ? 1 : 5))), lv0 = tot(); // 今の稼ぎの何回分かまで（転生のすぐあとでも跳ねない）
       if (first) { Q().clear = n + 1; Q().lv = Math.min(100, Q().lv + 1); if (S.item) Q().items[S.item[0]] = (Q().items[S.item[0]] || 0) + S.item[1]; }
       api.addMoney(g0); api.save();
       result(true, [`<b class="qgold">+${api.fmt(g0)}J</b>`, first ? `勇者 Lv${lv0} → <b>Lv${tot()}</b>` : '', first && S.item ? `${ITEMS[S.item[0]].icon} ${ITEMS[S.item[0]].name} ×${S.item[1]}` : ''].filter(Boolean));
