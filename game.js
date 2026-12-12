@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.19.0
+// ジャン・マネー 試作 v0.19.1
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -557,12 +557,13 @@ function stamp(kind, big, small) {
 // 結果：true＝見終わった、false＝途中でやめた／出せなかった、null＝広告の仕組みがない（仮の画面にまかせる）
 let adMute = false;
 const AD_GAP = 180, AD_FIRST = 300, AD_NEW = 60, AD_STAGES = 3, BOOST_SEC = 300;
-// 広告なしを有料にするときは true にして、iOS側の購入（messageHandlers.iap）で S.noAdsPaid を立てる
-const NOADS_IAP = false;
+// 全面広告を止める方法は2つ：広告を1本見て24時間止める（S.adFreeUntil）／300円の買い切りでずっと止める（S.noAdsPaid、iOS側の購入 messageHandlers.iap）
+const DAY_OFF = 24 * 3600 * 1000;
+delete S.adsOff; // v0.19.0 の無料の切りかえはやめた
 let boostT = 1, adBoot = performance.now(), adLast = 0, adBusy = false, adSeq = 0, adStage = 0;
 const adWait = {};
 globalThis.__adDone = (id, r) => { const f = adWait[id]; delete adWait[id]; f && f(r); };
-const adsOff = () => !!S.adsOff && (!NOADS_IAP || !!S.noAdsPaid);
+const adsOff = () => !!S.noAdsPaid || Date.now() < (S.adFreeUntil || 0);
 function adShow(kind, why) {
   return new Promise(res => {
     if (adBusy) return res(false); adBusy = true;
@@ -883,7 +884,7 @@ document.querySelectorAll('.sheet').forEach(sh => {
 
 // ================= 設定 =================
 let wipeArm = false;
-function renderSettings() { $('pileState').textContent = S.pileOff ? 'オフ' : 'オン'; $('callState').textContent = S.callOff ? '非表示' : '表示'; $('soundState').textContent = S.sound ? 'オン' : 'オフ'; $('vibState').textContent = S.vib ? 'オン' : 'オフ'; $('pipState').textContent = S.pip ? '表示' : '常に非表示'; $('adState').textContent = adsOff() ? 'なし' : 'あり'; wipeArm = false; $('wipeBtn').classList.remove('arm'); $('wipeState').textContent = ''; }
+function renderSettings() { $('pileState').textContent = S.pileOff ? 'オフ' : 'オン'; $('callState').textContent = S.callOff ? '非表示' : '表示'; $('soundState').textContent = S.sound ? 'オン' : 'オフ'; $('vibState').textContent = S.vib ? 'オン' : 'オフ'; $('pipState').textContent = S.pip ? '表示' : '常に非表示'; adSetUi(); wipeArm = false; $('wipeBtn').classList.remove('arm'); $('wipeState').textContent = ''; }
 // 開発モード：設定の見出しを5回続けてタップすると合言葉の欄が出る（リリース前に必ず消す）
 if (DEV_BUILD) {
   let taps = 0, tapT = 0;
@@ -911,11 +912,23 @@ if (DEV_BUILD) {
 }
 $('pileBtn').addEventListener('click', () => { S.pileOff = !S.pileOff; save(); rebuildQuiet(); renderSettings(); sfx('tap'); });
 $('callBtn').addEventListener('click', () => { S.callOff = !S.callOff; save(); callLook(); renderSettings(); sfx('tap'); });
-$('adBtn').addEventListener('click', () => {
-  if (NOADS_IAP && !S.noAdsPaid) { const n = globalThis.webkit?.messageHandlers?.iap; if (n) n.postMessage({kind: 'noads'}); else toast('まだ買えません'); return; }
-  S.adsOff = !S.adsOff; save(); renderSettings(); sfx('tap'); });
-// iOS側で広告なしを買えたら呼ばれる
-globalThis.__noAdsPaid = () => { S.noAdsPaid = true; S.adsOff = true; save(); renderSettings(); toast('広告なしになりました'); };
+let noAdsPrice = '300円';
+function adSetUi() {
+  const paid = !!S.noAdsPaid, left = (S.adFreeUntil || 0) - Date.now();
+  $('adDayBtn').hidden = paid; $('restoreBtn').hidden = paid;
+  $('adDayState').textContent = left > 0 ? `あと${Math.ceil(left / 3600000)}時間` : '▶';
+  $('noAdsState').textContent = paid ? '購入済み' : noAdsPrice;
+}
+$('adDayBtn').addEventListener('click', () => { if (adBusy) return; sfx('tap');
+  adReward('dayoff').then(ok => { if (!ok) return; S.adFreeUntil = Math.max(Date.now(), S.adFreeUntil || 0) + DAY_OFF; save(); adSetUi(); toast('24時間、広告なし'); sfx('win'); }); });
+const iap = kind => { const n = globalThis.webkit?.messageHandlers?.iap; if (n) n.postMessage({kind}); else toast('アプリ版で買えます'); };
+$('noAdsBtn').addEventListener('click', () => { if (S.noAdsPaid) return; sfx('tap'); iap('noads'); });
+$('restoreBtn').addEventListener('click', () => { sfx('tap'); iap('restore'); });
+// iOS側から：買えた・復元できた／値段（その国の表示）
+globalThis.__noAdsPaid = () => { if (!S.noAdsPaid) toast('ずっと広告なしになりました'); S.noAdsPaid = true; save(); adSetUi(); };
+globalThis.__noAdsPrice = p => { if (typeof p === 'string' && p.length < 20) { noAdsPrice = p; adSetUi(); } };
+globalThis.__iapNone = () => toast('復元できる購入はありません');
+globalThis.webkit?.messageHandlers?.iap?.postMessage({kind: 'check'}); // 起動時：値段と、買ってあるかをアプリにたずねる
 $('pipBtn').addEventListener('click', () => { S.pip = !S.pip; save(); renderSettings(); Q.pipState(); sfx('tap'); });
 $('soundBtn').addEventListener('click', () => { S.sound = !S.sound; save(); renderSettings(); sfx('tap'); });
 $('vibBtn').addEventListener('click', () => { S.vib = !S.vib; save(); renderSettings(); sfx('tap'); buzz('win'); });
@@ -923,7 +936,7 @@ $('handsBtn').addEventListener('click', () => { S.handsUI = !S.handsUI; save(); 
 $('tutBtn').addEventListener('click', () => { S.tut = 0; save(); sheet(null); startTutorial(); });
 $('wipeBtn').addEventListener('click', () => {
   if (!wipeArm) { wipeArm = true; $('wipeBtn').classList.add('arm'); $('wipeState').textContent = 'もう一度押すと消えます'; return; }
-  const sound = S.sound, vib = S.vib; S = structuredClone(DEF); S.sound = sound; S.vib = vib; S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; endEv(); endJp(); dopaReset(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
+  const sound = S.sound, vib = S.vib, paid = S.noAdsPaid; S = structuredClone(DEF); S.sound = sound; S.vib = vib; if (paid) S.noAdsPaid = true; /* 買った「常に広告なし」は消さない */ S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; endEv(); endJp(); dopaReset(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
   winT = 0; applyWide(); rebuildQuiet(); setTend('rock', true); questTab(); setHandsUI(); S.pick = null; choose('jan'); S.tut = 0; save(); sheet(null); hud(); startTutorial();
 });
 
