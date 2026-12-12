@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.23.0
+// ジャン・マネー 試作 v0.24.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -25,7 +25,7 @@ const MAX_J = 9999e20;
 let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; if (!s.lv100) o.lv100 = 0; if (!s.spd100) o.spd100 = 0; /* 前の保存は段の置きかえをする */ o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
 const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1', font: 'fBase', pose: {jan: {dx: 0, dz: 0, ry: 0}, mane: {dx: 0, dz: 0, ry: 0}}});
 S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own, fBase: 1}; if (S.handsUI === false) S.dz.own.uiHands = 1; /* 前の版で札を消していた人は、そのまま消せる */ S.dz.orn = {...S.dz.orn}; S.dz.pose = {jan: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.jan || {})}, mane: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.mane || {})}};
-S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own};
+S.hs = Object.assign({use: 'base', own: {}}, S.hs || {}); S.hs.own = {...S.hs.own}; S.taka = {...(S.taka || {})};
 if (!(S.money <= MAX_J)) S.money = Number.isFinite(S.money) ? MAX_J : 0;
 function save() { S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 // 閉じる（裏へ回す）ときに時刻を残し、戻ってきたら必ず「留守の間」の受け取り画面を出す
@@ -75,7 +75,7 @@ UP.forEach(u => { if (u.max >= 100) return; const M = u.m0 = u.max, v0 = u.val, 
 UP.forEach(u => { if (u.k !== 'speed') { const f = u.price; u.price = l => Math.min(f(l), 9e23); } });
 const U = k => UP.find(u => u.k === k);
 const lv = k => S.up[k] || 0;
-const uv = k => U(k).val(lv(k));
+const uv = k => { const v = U(k).val(lv(k)), f = typeof TKF !== 'undefined' && TKF[k]; return f ? f(v) : v; };
 const unlockPrice = i => i < 10 ? [40, 100, 200, 350][Math.max(0, i - 6)] : Math.floor(500 * 3 ** (i - 10));
 // クエスト解放の条件：その上の19個をどれも1回は買っていること（レベルは問わない）
 const HERO_I = UP.findIndex(u => u.k === 'hero');
@@ -130,6 +130,52 @@ const chDone = () => Math.floor((S.q.clear || 0) / 10);
 const chLock = it => !devOn && (it.ch || 0) > chDone();
 const chRow = (it, tag) => `<div class="row locked"${tag}><div><h3>？？？</h3><p>第${it.ch}章クリアで</p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
 const handMul = () => (ul('twin') ? 2 : 1) * (ul('robo') ? 3 : 1);
+// ---- お宝：10種類×素材。上から順に1つずつ買う。章クリアと★で並ぶ（URA6＋TIX2＋手18＋お宝274＝300） ----
+const TK_MAT = ['木', '竹', '石', '土', '鉄', '銅', '真鍮', '銀', '金', '白金', '翡翠', '琥珀', '珊瑚', '真珠', '瑠璃', '水晶', '紅玉', '蒼玉', '翠玉', '金剛石', '月光', '星屑', '太陽', '虹', '雷', '龍', '神', '無限'];
+const xs = v => '×' + (Math.round(v * 100) / 100);
+const TAKA = [
+  {k: 'mamo', noun: 'お守り', hint: '賞金', n: 28, ch: 1, eff: n => 1.05 ** n, show: xs},
+  {k: 'saif', noun: '財布', hint: 'ファイトマネー', n: 28, ch: 1, eff: n => 1.05 ** n, show: xs},
+  {k: 'toke', noun: '時計', hint: 'じゃんけんの速さ', n: 28, ch: 2, eff: n => 0.993 ** n, show: v => Math.round(100 / v) + '%'},
+  {k: 'chiz', noun: '地図', hint: '宝箱の中身', n: 28, ch: 3, eff: n => 1.08 ** n, show: xs},
+  {k: 'kutu', noun: '靴', hint: '留守番の稼ぎ', n: 28, ch: 4, eff: n => 1.06 ** n, show: xs},
+  {k: 'bous', noun: '帽子', hint: '勇者の稼ぎ', n: 28, ch: 5, eff: n => 1.06 ** n, show: xs},
+  {k: 'suzu', noun: '鈴', hint: 'できごと', n: 27, ch: 6, eff: n => 1.08 ** n, show: xs},
+  {k: 'rasi', noun: '羅針盤', hint: '大当たり', n: 27, ch: 7, eff: n => 0.002 * n, show: v => '+' + Math.round(v * 1000) / 10 + '%'},
+  {k: 'neko', noun: '招き猫', hint: '連勝倍率の上限', n: 26, ch: 8, eff: n => n, show: v => '+' + v},
+  {k: 'ougi', noun: '扇', hint: '倍率の持ち越し', n: 26, ch: 9, eff: n => 0.004 * n, show: v => '+' + Math.round(v * 1000) / 10 + '%'},
+];
+const TK_ST = [1, 5, 20, 100]; // 最後の4つは★で並ぶ
+TAKA.forEach((f, fi) => { const m = f.n - TK_ST.length, cnt = {};
+  f.items = Array.from({length: f.n}, (_, t) => {
+    const it = {k: f.k + t, name: TK_MAT[t] + 'の' + f.noun};
+    if (t < m) { it.ch = Math.min(12, f.ch + Math.floor(t * (13 - f.ch) / m)); const j = cnt[it.ch] = (cnt[it.ch] || 0) + 1; it.p = Math.floor(1e8 * 3.5 ** (it.ch - 1) * 2.5 ** (j - 1) * (1 + 0.15 * fi)); }
+    else { it.st = TK_ST[t - m]; it.ch = 12; it.p = Math.min(9e23, Math.floor(1e15 * 100 ** (t - m) * (1 + 0.15 * fi))); }
+    return it; }); });
+const TAKA_ALL = TAKA.flatMap(f => f.items);
+const tkN = k => S.taka[k] || 0, tkE = k => { const f = TAKA.find(x => x.k === k); return f.eff(tkN(k)); };
+const TKF = {prize: v => Math.floor(v * tkE('mamo')), fight: v => Math.floor(v * tkE('saif')), speed: v => v * tkE('toke'), awayRate: v => v * tkE('kutu'),
+  crit: v => v + tkE('rasi'), cap: v => v + tkE('neko'), keep: v => v + tkE('ougi')};
+const tkLock = it => chLock(it) || (!devOn && (it.st || 0) > (S.star || 0));
+const tkNext = f => f.items[tkN(f.k)];
+const uraCount = () => URA.filter(u => ul(u.k)).length + TIX.filter(t => S.tixB[t.k] > 0).length + HSTY.filter(it => it.p === 0 || S.hs.own[it.k]).length + TAKA.reduce((a, f) => a + tkN(f.k), 0);
+const URA_ALL = () => URA.length + TIX.length + HSTY.length + TAKA_ALL.length;
+function takaRows(h) {
+  return TAKA.map(f => {
+    const n = tkN(f.k), it = f.items[n], first = f.items[0];
+    if (!n && chLock(first)) return chRow(first, '');
+    const head = `<div class="sub">${f.noun}<span>${n}/${f.n}・${f.hint}${f.show(f.eff(n))}</span></div>`;
+    const owned = n ? `<p class="tkown">${f.items.slice(0, n).map(x => x.name.replace('の' + f.noun, '')).join('・')}</p>` : '';
+    if (!it) return head + owned;
+    if (tkLock(it)) return head + owned + (it.st && !chLock(it) ? `<div class="row locked"><div><h3>？？？？</h3><p>★${it.st}で</p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>` : chRow(it, ''));
+    return head + owned + `<div class="row ura tk" data-tkr="${f.k}"><div><h3>${it.name}</h3><p>${f.hint}：${f.show(f.eff(n))} → <b>${f.show(f.eff(n + 1))}</b></p></div>` +
+      `<button class="buy" data-tkf="${f.k}" data-p="${it.p}" ${h < it.p ? 'disabled' : ''} aria-label="${it.name}を${fmt(it.p)}Jで買う">${fmt(it.p)}J</button></div>`;
+  }).join('');
+}
+function takaBuy(k) { const f = TAKA.find(x => x.k === k), it = f && tkNext(f); if (!it || tkLock(it) || have() < it.p) return false;
+  S.money -= it.p; S.taka[k] = tkN(k) + 1; spend(it.p); return it; }
+let uraTab = 'mono';
+
 let winT = 0;
 // 選んだキャラの得意の手
 const TEND = {rock: 'グー多め', scissors: 'チョキ多め', paper: 'パー多め', bal: 'バランス型'};
@@ -819,8 +865,11 @@ function renderShop() {
   }).join('');
 }
 function renderUra() {
-  const h = have();
-  $('shopList').innerHTML = URA.map(u => {
+  const h = have(), UT = [['mono', 'もの'], ['te', '手'], ['taka', 'お宝']];
+  const tabs = `<div class="utabs">${UT.map(([k, n]) => `<button class="${uraTab === k ? 'on' : ''}" data-ut="${k}" aria-pressed="${uraTab === k}">${n}</button>`).join('')}<span>${uraCount()}/${URA_ALL()}</span></div>`;
+  if (uraTab === 'te') { $('shopList').innerHTML = tabs + hsRows(h); return; }
+  if (uraTab === 'taka') { $('shopList').innerHTML = tabs + takaRows(h); return; }
+  $('shopList').innerHTML = tabs + URA.map(u => {
     const l = ul(u.k), max = l >= u.max, need = u.need && !ul(u.need), p = max ? 0 : u.price(l), lock = chLock(u);
     if (lock && !l) return chRow(u, ` data-ura="${u.k}"`);
     if (need) return `<div class="row locked" data-ura="${u.k}"><div><h3>？？？</h3><p></p></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
@@ -835,7 +884,7 @@ function renderUra() {
     return `<div class="row ura tix" data-tix="${t.k}"><div><h3>${t.name}<span>×${n}</span></h3><p>${t.hint}</p></div><div class="two">` +
       `<button class="buy use" data-use="${t.k}" ${!n || busy ? 'disabled' : ''} aria-label="${t.name}を使う">使う</button>` +
       `<button class="buy" data-tk="${t.k}"${lock ? '' : ` data-p="${p}"`} ${lock || h < p ? 'disabled' : ''} aria-label="${t.name}を${fmt(p)}Jで買う">${lock ? '🔒' : fmt(p) + 'J'}</button></div></div>`;
-  }).join('') + '<div class="sub">出す手</div>' + hsRows(h);
+  }).join('');
 }
 function useTix(k) {
   if (!(S.tix[k] > 0)) return; S.tix[k]--;
@@ -846,7 +895,11 @@ function useTix(k) {
 $('tabMain').addEventListener('click', () => { if (shopTab === 'main') return; shopTab = 'main'; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('tabUra').addEventListener('click', () => { if (!uraOpen()) { sfx('tap'); toast('まだ開いていません'); return; } if (shopTab === 'ura') return; shopTab = 'ura'; if (S.uraNew) { S.uraNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('shopList').addEventListener('click', e => {
+  const ut = e.target.closest('[data-ut]'); if (ut) { if (uraTab !== ut.dataset.ut) { uraTab = ut.dataset.ut; sfx('tap'); renderShop(); $('shopList').scrollTop = 0; } return; }
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
+  if (b.dataset.tkf) { const it = takaBuy(b.dataset.tkf); if (!it) return; sfx('buy'); buzz('win'); save(); renderShop(); hud();
+    if (it.st) { banner(it.name + '！', 'big'); sfx('fever'); }
+    $('shopList').querySelector(`.row[data-tkr="${b.dataset.tkf}"]`)?.classList.add('flash'); return; }
   if (b.dataset.star) { rebirth(); return; }
   if (b.dataset.trio) { trioBuy(b.dataset.trio); return; }
   if (b.dataset.use) { useTix(b.dataset.use); return; }
@@ -883,6 +936,7 @@ function autoPick(budget, kind) {
   if (kind === 'unlock' && S.open < UP.length) { const i = S.open; c(unlockPrice(i), () => { S.open++; }, `「${UP[i].name}」を解放`); }
   if (kind === 'ura') URA.forEach(u => { if (u.k === 'auto') return; const l = ul(u.k); if (l >= u.max || (u.need && !ul(u.need)) || chLock(u)) return;
     c(u.price(l), () => { S.ura[u.k] = l + 1; if (u.k === 'wide') applyWide(); }, u.max > 1 ? `${u.name} Lv${l + 1}` : u.name); });
+  if (kind === 'ura') TAKA.forEach(f => { const it = tkNext(f); if (!it || tkLock(it)) return; c(it.p, () => { S.taka[f.k] = tkN(f.k) + 1; }, it.name); });
   return best;
 }
 function stepAuto(dt) {
@@ -937,7 +991,7 @@ Q = questInit({get S() { return S; }, get devOn() { return devOn; }, reduce, lv,
   ad: {quest: adQuest, reward: adReward, closed: () => setTimeout(() => adFull('quest'), 400)},
   perRound: () => perRound(),
   addMoney: g => { S.money += g; spill(g, 0, S.pick); gainPop(g, true); hud(); save(); }});
-const heroEarn = () => U('hero').val(Q.total());
+const heroEarn = () => U('hero').val(Q.total()) * tkE('bous');
 // 勇者はクエストを開いていなくても戦い続け、5秒ごとにお金を持ってくる
 const QUEST_SEC = 5;
 let questT = 0;
@@ -982,7 +1036,7 @@ if (DEV_BUILD) {
   $('devCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('devGo').click(); });
   $('devMoney').addEventListener('click', () => devGive(1e8));
   $('devMoney10').addEventListener('click', () => devGive(S.money * 9 || 1e4));
-  $('devMax').addEventListener('click', () => { devAll(); UP.forEach(u => { S.up[u.k] = u.max; }); URA.forEach(u => { S.ura[u.k] = u.max; }); S.tix.win += 3; S.tix.dbl += 3; applyWide(); rebuildQuiet(); questTab(); save(); renderShop(); hud(); toast('全部最大にしました'); });
+  $('devMax').addEventListener('click', () => { devAll(); UP.forEach(u => { S.up[u.k] = u.max; }); URA.forEach(u => { S.ura[u.k] = u.max; }); TAKA.forEach(f => { S.taka[f.k] = f.n; }); S.tix.win += 3; S.tix.dbl += 3; applyWide(); rebuildQuiet(); questTab(); save(); renderShop(); hud(); toast('全部最大にしました'); });
   $('devAway').addEventListener('click', () => { sheet(null); S.last = Date.now() - 2 * 3600 * 1000; welcomeBack(); });
   $('devEv').addEventListener('click', () => { sheet(null); startEv(EVS[evNext++ % EVS.length].k); });
   $('devJp').addEventListener('click', () => { sheet(null); startJp(jpNext++ % JPS.length); });
@@ -1019,7 +1073,7 @@ $('tutBtn').addEventListener('click', () => { S.tut = 0; save(); sheet(null); st
 $('wipeBtn').addEventListener('click', () => {
   if (!wipeArm) { wipeArm = true; $('wipeBtn').classList.add('arm'); $('wipeState').textContent = 'もう一度押すと消えます'; return; }
   devOn = false; try { localStorage.removeItem(DEV_KEY); } catch (e) {} if ($('devPanel')) $('devPanel').hidden = true; if ($('devTag')) $('devTag').hidden = true;
-  const sound = S.sound, vib = S.vib, paid = S.noAdsPaid; S = structuredClone(DEF); S.sound = sound; S.vib = vib; if (paid) S.noAdsPaid = true; /* 買った「常に広告なし」は消さない */ S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; endEv(); endJp(); dopaReset(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
+  const sound = S.sound, vib = S.vib, paid = S.noAdsPaid; S = structuredClone(DEF); S.sound = sound; S.vib = vib; if (paid) S.noAdsPaid = true; /* 買った「常に広告なし」は消さない */ S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; S.taka = {}; endEv(); endJp(); dopaReset(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
   winT = 0; applyWide(); rebuildQuiet(); setTend('rock', true); questTab(); setHandsUI(); S.pick = null; choose('jan'); S.tut = 0; save(); sheet(null); hud(); startTutorial();
 });
 
@@ -2035,7 +2089,7 @@ function stepShake(dt) { if (shakeHold > 0) shakeHold -= dt; else shakeA = Math.
 // ジャーマネが増えるものと、見るだけのものがある
 // 今の稼ぎの目安：じゃんけん1回で入るおおよその額。ごほうびは全部これの何回分かで決める（はじめの1分で数千Jなどにならない）
 const perRound = () => Math.max(2, Math.floor((uv('fight') * uv('fightMul') + 0.5 * uv('prize') * uv('prizeMul') * Math.min(Math.max(1, S.mult || 1), capTotal()) * handMul()) * incMul()));
-const evBase = () => perRound();
+const evBase = () => perRound() * tkE('suzu');
 function gift(n, x = 0, who = S.pick) { n = Math.floor(n); if (n <= 0) return; S.money += n; spill(n, x, who); gainPop(n, true); hud(true); save(); }
 const lm = (c, e = 0, o) => new THREE.MeshLambertMaterial({color: c, emissive: e, ...(o || {})});
 const addM = (g, geo, mat, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); g.add(o); return o; };
@@ -2144,7 +2198,7 @@ function endEv() { if (!ev) return; ev.d.end?.(ev); if (ev.o) dropObj(ev.o); ev 
 function stepEv(dt) {
   if (ev) { ev.t += dt; ev.d.step(ev, ev.t, dt); if (ev.t >= ev.d.dur) endEv(); return; }
   if (!started || jp || Q.isOpen() || S.rounds < 8) return;
-  evT -= dt; if (evT > 0) return; evT = 40 + Math.random() * 70; startEv();
+  evT -= dt; if (evT > 0) return; evT = (40 + Math.random() * 70) / Math.sqrt(tkE('suzu')); startEv();
 }
 
 // ================= レアな大当たり（10種類の場面） =================
@@ -2358,7 +2412,7 @@ function freeDz() {
   all.sort((a, b) => a.p - b.p); return all.length ? all[Math.random() * Math.min(3, all.length) | 0] : null;
 }
 function chestReward(r) {
-  const give = {j: Math.floor(perRound() * RAR[r].m), tix: 0, dz: null, hs: null};
+  const give = {j: Math.floor(perRound() * RAR[r].m * tkE('chiz')), tix: 0, dz: null, hs: null};
   if (r >= 2 && uraOpen()) give.tix = r === 3 ? 2 : 1;
   if (r === 3) { const d = freeDz(); if (d) give.dz = d; else { const h = uraOpen() && HSTY.find(it => it.p > 0 && !it.sec && !S.hs.own[it.k]); if (h) give.hs = h; else give.j *= 3; } }
   const lines = ['+' + fmt(give.j) + 'J'];
@@ -2529,7 +2583,7 @@ renderer.setAnimationLoop(() => {
   if (started && questOpen() && chDone() > (S.uraCh || 0)) { // 章をクリアしたら、裏ショップに新しい品が並んだことを知らせる
     const was = S.uraCh || 0; S.uraCh = chDone();
     if (!S.uraOn) { S.uraOn = true; S.uraNew = true; ann('mane', 'あやしいお店が開いたみたい…'); ann('jan', 'のぞいてみようぜ'); sfx('win'); buzz('win'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
-    else if ([...URA, ...TIX, ...HSTY].some(x => x.ch > was && x.ch <= S.uraCh)) { S.uraNew = true; ann('jan', '裏ショップに新しい品だって！'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
+    else if ([...URA, ...TIX, ...HSTY, ...TAKA_ALL].some(x => x.ch > was && x.ch <= S.uraCh)) { S.uraNew = true; ann('jan', '裏ショップに新しい品だって！'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
     save(); }
   if (!S.allClr && chDone() >= 12) { S.allClr = 1; save(); ann('jan', 'もう一周、いけるぞ！'); ann('mane', '3人目も来たみたい'); shopBadge(); }
   if (started && questOpen()) { questT += dt; if (questT >= QUEST_SEC) { questT -= QUEST_SEC; questEarn(); } }
