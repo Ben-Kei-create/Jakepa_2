@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.10.0
+// ジャン・マネー 試作 v0.11.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -18,7 +18,7 @@ function fmt(n) {
 // ================= セーブ =================
 const KEY = 'janmoney.v1';
 // pick は初めからジャン。どちらも選んでいない状態は作らない
-const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 10, up: {}, sound: true, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, autoOff: false};
+const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 10, up: {}, sound: true, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, autoOff: false, xp: 0, rank: 1, chests: [], lb: {last: 0, n: 0}, dly: null};
 let hadSave = false;
 // ジャーマネの最大は9999垓。それより上は増えない
 const MAX_J = 9999e20;
@@ -463,13 +463,21 @@ function sfx(k, fromQuest) {
   else if (k === 'whoosh') tone(1400, 0, 0.35, 'sine', 0.03, 0.2);
   else if (k === 'zap') { tone(1800, 0, 0.08, 'sawtooth', 0.05, 0.3); tone(120, 0.05, 0.4, 'square', 0.06, 0.5); }
   else if (k === 'pop') tone(500 + Math.random() * 500, 0, 0.12, 'triangle', 0.05, 2);
+  else if (k === 'fever') [523, 659, 784, 1046, 784, 1046, 1319, 1568].forEach((f, i) => tone(f, i * 0.045, 0.1, 'square', 0.045));
+  else if (k === 'heart') { tone(70, 0, 0.12, 'sine', 0.22, 0.7); tone(70, 0.18, 0.14, 'sine', 0.17, 0.7); }
+  else if (k === 'geki') { tone(220, 0, 0.5, 'sawtooth', 0.05, 2.2); tone(70, 0, 0.12, 'sine', 0.22, 0.7); tone(70, 0.18, 0.14, 'sine', 0.17, 0.7); }
+  else if (k === 'rank') [659, 880, 1109, 1319].forEach((f, i) => tone(f, i * 0.08, 0.18, 'triangle', 0.06));
+  else if (k.startsWith('tick')) tone(400 + 170 * +k.slice(4), 0, 0.09, 'square', 0.05, 1.4);
+  else if (k === 'rup') [1319, 1760, 2349].forEach((f, i) => tone(f, i * 0.05, 0.16, 'sine', 0.06));
+  else if (k === 'open') { [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.05, 0.25, 'square', 0.045)); tone(2093, 0.3, 0.4, 'sine', 0.04); }
+  else if (k === 'mi') [880, 1175].forEach((f, i) => tone(f, i * 0.08, 0.12, 'triangle', 0.06));
   else if (k === 'jp') [523, 659, 784, 1046, 1319, 1568, 2093].forEach((f, i) => tone(f, i * 0.06, 0.2, 'square', 0.045));
 }
 
 // ================= 画面 =================
 let shown = S.money;
 function hud(bump) {
-  checkDesignOpen();
+  checkDesignOpen(); msCheck();
   const cap = capTotal(), chip = $('multChip');
   $('mult').textContent = '×' + (Math.round(S.mult * 100) % 10 ? S.mult.toFixed(2) : S.mult.toFixed(1));
   // ×1.0のときは小さいまま、連勝中は連勝数に合わせて大きく
@@ -560,7 +568,8 @@ const aikoMul = () => Math.round((1 + aiko * uv('aikoUp')) * 10) / 10;
 function round() {
   const both = [chars.jan, chars.mane], k = uv('speed'), skip = S.up.call;
   for (const c of both) c.mixer.timeScale = 1 / k;
-  let t = 0; steps = []; roundT = 0; aiko = 0; plusNew = true; hud(); cards(); both.forEach(c => face(c, null));
+  let t = 0; steps = []; roundT = 0; aiko = 0; plusNew = true; hud(); cards(); both.forEach(c => face(c, null)); chanceOff();
+  const rCh = chanceRoll(), gekiWin = rCh === 'geki' && Math.random() < 0.6;
   const at = (s, fn) => { steps.push({s, fn}); steps.sort((a, b) => a.s - b.s); };
   if (skip === 0) {
     at(0, () => { say('最初は'); sfx('call'); both.forEach(c => { setHand(c, 'rock'); play(c, 'saisho', 0.15); }); });
@@ -572,6 +581,7 @@ function round() {
   if (skip <= 2) { at(t, () => { say('ジャン'); sfx('call'); both.forEach(c => play(c, 'jan', skip === 2 ? 0.12 : 0.06)); }); t += 0.4 * k; }
   if (skip <= 3) { at(t, () => { say('ケン'); sfx('call'); both.forEach(c => play(c, 'ken', skip === 3 ? 0.12 : 0.08)); }); t += 0.4 * k; }
   else { at(0, () => both.forEach(c => play(c, 'ken', 0.1))); t = (skip === 5 ? 0.18 : 0.3) * k; }
+  if (rCh) { at(t, () => chanceFx(rCh)); t += (rCh === 'geki' ? 0.75 : 0.5) * k; }
   let myPick = null;
   const throwAt = (s, word, first) => {
     let hj, hm;
@@ -581,7 +591,7 @@ function round() {
       // 選んだ方は得意の手を出しやすい（相手はふつう）
       if (myPick) { const t = S.tend === 'bal' ? HANDS[Math.random() * 3 | 0] : Math.random() < uv('tendRate') ? S.tend : HANDS.filter(h => h !== S.tend)[Math.random() * 2 | 0]; if (myPick === 'jan') hj = t; else hm = t; }
       // 勝ちっぱなしチケット中は、選んだ方の手に負ける手を相手が出す
-      if (myPick && winT > 0) { const mh = myPick === 'jan' ? hj : hm, lo = {rock: 'scissors', scissors: 'paper', paper: 'rock'}[mh]; if (myPick === 'jan') hm = lo; else hj = lo; }
+      if (myPick && (winT > 0 || (first && gekiWin))) { const mh = myPick === 'jan' ? hj : hm, lo = {rock: 'scissors', scissors: 'paper', paper: 'rock'}[mh]; if (myPick === 'jan') hm = lo; else hj = lo; }
       say(word); sfx('pon'); setHand(chars.jan, hj); setHand(chars.mane, hm); both.forEach(c => play(c, 'pon', 0.05)); cards(hj, hm);
     });
     at(s + 0.35 * k, () => settle(s + 0.35 * k, hj, hm));
@@ -591,7 +601,7 @@ function round() {
     const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * (hj === hm ? uv('aikoFight') : 1)) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
     if (myPick && Math.random() < uv('rain')) { const r = uv('prize') * 10; S.money += r; spill(r, 0, myPick); gainPop(r, true); rainFx(r); toast(TIERS[fxTier(r / 10)].name + 'の雨！ +' + fmt(r) + 'J'); }
     if (hj === hm) {
-      aiko++; hud(true); sfx('aiko'); gainPop(fight);
+      aiko++; hud(true); sfx('aiko'); gainPop(fight); if (myPick) dly('aiko');
       at(s + 0.15 * k, () => { say('あいこで'); both.forEach(c => play(c, 'ken')); cards(); });
       throwAt(s + 0.55 * k, 'しょ'); return;
     }
@@ -602,20 +612,23 @@ function round() {
     if (!myPick) { say(''); burst(spots[win].x, 6, uv('prize')); }
     else if (myPick === win) {
       S.streak++; S.best = Math.max(S.best, S.streak);
-      const crit = Math.random() < uv('crit'); jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
-      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') : 1) * (jpHit ? 30 : 1));
+      const crit = Math.random() < uv('crit') + (rCh === 'geki' ? 0.4 : 0); jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006) * (rCh === 'geki' ? 5 : 1); const fm = fevMul(); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
+      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') : 1) * (jpHit ? 30 : 1) * fm);
       S.money += prize;
       S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth')) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
-      const sub = [hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
+      const sub = [fm > 1 ? `フィーバー×${fm}` : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
       say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
+      dly('win'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
     } else {
       burst(spots[win].x, 6, fight);
       const had = S.streak; S.streak = 0; S.mult = Math.max(1, Math.round((1 + (S.mult - 1) * uv('keep')) * 10) / 10);
       const ins = Math.floor(uv('prize') * uv('insure')); if (ins) { S.money += ins; spill(ins, 0, myPick); }
       say(''); stamp('lose', 'はずれ', had >= 2 ? `${had}連勝でストップ` : ''); gainPop(fight + ins); sfx('lose');
     }
-    if (myPick) S.rounds++; aiko = 0; hud(true); save(); tutorialAfterRound(myPick);
+    chanceOff();
+    if (myPick) { S.rounds++; const w = myPick === win; addXp((1 + (w ? 1 + Math.floor(S.streak / 5) : 0)) * (fevLv() ? 2 : 1)); dly('round'); fevApply(); }
+    aiko = 0; hud(true); save(); tutorialAfterRound(myPick);
     at(s + 1.4 * k * uv('tempo') + (jpHit ? JP_DUR : 0), () => { say(''); round(); });
   };
   throwAt(t, skip === 5 ? 'ショ' : 'ポン', true);
@@ -699,7 +712,7 @@ $('shopList').addEventListener('click', e => {
     const row = $('shopList').querySelector(`.row[data-k="${UP[i].k}"]`); row.classList.add('flash'); toast(`「${UP[i].name}」が買えるようになりました`); return;
   }
   const u = U(b.dataset.k), l = lv(u.k), p = u.price(l); if (have() < p || l >= capLv(u) || (u.k === 'hero' && !l && heroLeft())) return;
-  S.money -= p; S.up[u.k] = l + 1; spend(p); sfx('buy'); save(); renderShop(); hud();
+  S.money -= p; S.up[u.k] = l + 1; spend(p); sfx('buy'); dly('buy'); save(); renderShop(); hud();
   const row = $('shopList').querySelector(`.row[data-k="${u.k}"]`); row.classList.add('flash');
   if (u.k === 'hero' && !l) { questTab(); questT = 0; toast('クエストに行けるようになりました！勇者が自動で稼ぎはじめます'); sfx('win'); buzz('big'); }
 });
@@ -810,6 +823,10 @@ if (DEV_BUILD) {
   $('devAway').addEventListener('click', () => { sheet(null); S.last = Date.now() - 2 * 3600 * 1000; welcomeBack(); });
   $('devEv').addEventListener('click', () => { sheet(null); startEv(EVS[evNext++ % EVS.length].k); });
   $('devJp').addEventListener('click', () => { sheet(null); startJp(jpNext++ % JPS.length); });
+  let devR = 0;
+  $('devChest').addEventListener('click', () => { sheet(null); chestAdd(devR++ % 4); pumpT = 0.5; });
+  $('devFev').addEventListener('click', () => { sheet(null); S.streak = Math.max(S.streak, 4); S.streak = S.streak < 5 ? 4 : S.streak < 10 ? 9 : 19; hud(); toast(`次に当てると${S.streak + 1}連勝`); });
+  $('devDay').addEventListener('click', () => { devDay++; sheet(null); toast('次の日にしました'); pumpT = 0.5; });
   $('devOff').addEventListener('click', () => { devOn = false; try { localStorage.removeItem(DEV_KEY); } catch (e) {} devShow(); renderShop(); hud(); toast('開発モードを切りました'); });
   devShow();
 }
@@ -820,7 +837,7 @@ $('handsBtn').addEventListener('click', () => { S.handsUI = !S.handsUI; save(); 
 $('tutBtn').addEventListener('click', () => { S.tut = 0; save(); sheet(null); startTutorial(); });
 $('wipeBtn').addEventListener('click', () => {
   if (!wipeArm) { wipeArm = true; $('wipeBtn').classList.add('arm'); $('wipeState').textContent = 'もう一度押すと消えます'; return; }
-  const sound = S.sound, vib = S.vib; S = structuredClone(DEF); S.sound = sound; S.vib = vib; S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; endEv(); endJp(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
+  const sound = S.sound, vib = S.vib; S = structuredClone(DEF); S.sound = sound; S.vib = vib; S.last = Date.now(); S.dz = dzDef(); S.hs = {use: 'base', own: {}}; endEv(); endJp(); dopaReset(); applyDesign(); maxHit = maxShown = false; save(); shown = 0; $('money').textContent = '0';
   winT = 0; applyWide(); rebuildQuiet(); setTend('rock', true); questTab(); setHandsUI(); S.pick = null; choose('jan'); S.tut = 0; save(); sheet(null); hud(); startTutorial();
 });
 
@@ -1611,7 +1628,7 @@ let evT = 45 + Math.random() * 45, ev = null, evNext = 0;
 function startEv(k) {
   if (ev) endEv();
   const d = k ? EVS.find(x => x.k === k) : (() => { let r = Math.random() * EVS.reduce((a, x) => a + x.w, 0); return EVS.find(x => (r -= x.w) < 0) || EVS[0]; })();
-  ev = {d, t: 0}; d.init(ev);
+  ev = {d, t: 0}; d.init(ev); dly('ev');
 }
 function endEv() { if (!ev) return; ev.d.end?.(ev); if (ev.o) dropObj(ev.o); ev = null; }
 function stepEv(dt) {
@@ -1754,6 +1771,195 @@ function applyCos(c) {
   if (k === 'cNone') return; const {node, bb} = bodyBox(c); c.cos = makeCos(k, bb); node.add(c.cos);
 }
 
+// ================= ドキドキ：フィーバー・チャンス・ランク・宝箱・ミッション・ログインボーナス・はじめての大台 =================
+let devDay = 0;
+const DAY = (o = 0) => { const d = new Date(Date.now() + (devDay + o) * 864e5); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
+// ---- 見出しの帯（重なるときは順番に出す） ----
+const bnrQ = []; let bnrBusy = false;
+function banner(t, cls) { bnrQ.push([t, cls]); if (!bnrBusy) bnrNext(); }
+function bnrNext() {
+  const n = bnrQ.shift(); if (!n) { bnrBusy = false; return; } bnrBusy = true;
+  const e = $('bnr'); e.className = 'bnr ' + n[1]; e.querySelector('b').textContent = n[0]; void e.offsetWidth; e.classList.add('go');
+  setTimeout(bnrNext, n[1].startsWith('ch') ? 700 : 1050);
+}
+// ---- フィーバー：5連勝・10連勝・20連勝で段が上がり、賞金が2倍・3倍・5倍。はずれで終わる ----
+const FEV = [{n: 5, m: 2, name: 'FEVER'}, {n: 10, m: 3, name: 'SUPER FEVER'}, {n: 20, m: 5, name: 'ULTRA FEVER'}];
+const fevLv = (s = S.streak) => FEV.reduce((a, f, i) => s >= f.n ? i + 1 : a, 0);
+const fevMul = () => { const l = fevLv(); return l ? FEV[l - 1].m : 1; };
+let fevShown = 0;
+function fevApply(quiet) {
+  const l = fevLv(); document.body.dataset.fev = l || '';
+  const c = $('fevChip'); c.hidden = !l; if (l) c.textContent = `${FEV[l - 1].name} ×${FEV[l - 1].m}`;
+  if (l > fevShown && !quiet) { banner(FEV[l - 1].name + '!!', 'fev f' + l); setTimeout(() => sfx('fever'), 120); buzz('big'); shake(0.04 + l * 0.03, 0.15); dly('fever'); }
+  fevShown = l;
+}
+// ---- チャンス：次に当てるとフィーバーや10連勝になる回。ときどき「激アツ」（当たりやすく、大当たりも出やすい） ----
+function chanceRoll() {
+  if (!S.pick || S.rounds < 10 || winT > 0 || jp) return null;
+  const n = S.streak + 1; if (FEV.some(f => f.n === n) || (n >= 10 && n % 10 === 0)) return 'chance';
+  return Math.random() < 0.04 ? 'geki' : null;
+}
+function chanceFx(kind) {
+  document.body.classList.add('chance'); document.body.classList.toggle('geki', kind === 'geki');
+  banner(kind === 'geki' ? '激アツ！' : 'チャンス！', 'ch ' + kind); sfx(kind === 'geki' ? 'geki' : 'heart'); buzz(kind === 'geki' ? 'win' : 'tap');
+  if (kind === 'geki') shake(0.03, 0.3);
+}
+function chanceOff() { document.body.classList.remove('chance', 'geki'); }
+// ---- ランク：じゃんけんのたびに経験値。上がると宝箱 ----
+const xpNeed = r => Math.floor(10 + r * 6 + 1.12 ** r);
+function addXp(n) {
+  S.xp += n; let up = 0; while (S.xp >= xpNeed(S.rank)) { S.xp -= xpNeed(S.rank); S.rank++; up++; }
+  rankUi(up);
+  if (up) { banner('RANK UP!', 'rk'); setTimeout(() => sfx('rank'), 200); for (let r = Math.max(S.rank - up + 1, S.rank - 2); r <= S.rank; r++) chestAdd(r % 10 === 0 ? 2 : r % 5 === 0 ? 1 : 0); }
+}
+function rankUi(up) {
+  const p = S.xp / xpNeed(S.rank), r = $('rank'); $('rankLv').textContent = S.rank; $('xpBar').style.width = Math.min(100, p * 100) + '%'; r.classList.toggle('near', p > 0.8);
+  if (up) { r.classList.remove('up'); void r.offsetWidth; r.classList.add('up'); }
+}
+// ---- 宝箱：3回タップ。タップのたびに色が上がることがある（銅→銀→金→虹） ----
+const RAR = [{name: '銅の宝箱', m: 30}, {name: '銀の宝箱', m: 100}, {name: '金の宝箱', m: 400}, {name: '虹の宝箱', m: 1500}];
+function chestAdd(r) { S.chests.push(Math.max(0, Math.min(3, r))); save(); }
+let cst = null;
+function freeDz() {
+  if (!S.dz.open) return null; const all = [];
+  for (const t of ['stage', 'char', 'coin', 'orn', 'glove', 'cos']) for (const it of DZ[t]) if (it.p > 0 && !S.dz.own[it.k]) all.push(it);
+  all.sort((a, b) => a.p - b.p); return all.length ? all[Math.random() * Math.min(3, all.length) | 0] : null;
+}
+function chestReward(r) {
+  const base = Math.max(40, uv('prize') * uv('prizeMul') * Math.min(capTotal(), 8));
+  const give = {j: Math.floor(base * RAR[r].m * (1 + S.rank * 0.03)), tix: 0, dz: null, hs: null};
+  if (r >= 2 && uraOpen()) give.tix = r === 3 ? 2 : 1;
+  if (r === 3) { const d = freeDz(); if (d) give.dz = d; else { const h = uraOpen() && HSTY.find(it => it.p > 0 && !S.hs.own[it.k]); if (h) give.hs = h; else give.j *= 3; } }
+  const lines = ['+' + fmt(give.j) + 'J'];
+  if (give.tix) lines.push(`10秒勝ちっぱなし ×${give.tix}`);
+  if (give.dz) lines.push('デザイン：' + give.dz.name);
+  if (give.hs) lines.push('出す手：' + give.hs.name);
+  return {give, lines};
+}
+function chestShow(r0) {
+  const seq = []; let r = r0; for (let i = 0; i < 3; i++) { if (r < 3 && Math.random() < [0.3, 0.22, 0.14][i]) r++; seq.push(r); }
+  cst = {r: r0, seq, taps: 0, busy: false};
+  const x = $('chestx'); x.className = 'chestx on'; x.dataset.r = r0; x.setAttribute('aria-hidden', 'false'); $('cName').textContent = ''; $('cLines').innerHTML = '';
+  sfx('pop'); buzz('tap');
+}
+function chestFlash(t) { const f = $('cflash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); if (t) { const u = $('cup'); u.textContent = t; u.classList.remove('go'); void u.offsetWidth; u.classList.add('go'); } }
+function chestTap() {
+  if (!cst || cst.busy || cst.taps >= 3) return; cst.taps++;
+  const nr = cst.seq[cst.taps - 1], x = $('chestx'), b = $('cbox');
+  b.classList.remove('shk'); void b.offsetWidth; b.classList.add('shk');
+  if (nr > cst.r) { cst.r = nr; x.dataset.r = nr; chestFlash(RAR[nr].name.slice(0, 1) + '！'); sfx('rup'); buzz('win'); } else { sfx('tick' + cst.taps); buzz('tap'); }
+  x.classList.toggle('t1', cst.taps === 1); x.classList.toggle('t2', cst.taps === 2);
+  if (cst.taps === 3) { cst.busy = true; setTimeout(chestOpen, reduce ? 60 : 450); }
+}
+function chestOpen() {
+  if (!cst) return; const x = $('chestx'), r = cst.r, rw = chestReward(r); cst.rw = rw;
+  x.classList.remove('t1', 't2'); x.classList.add('open'); chestFlash(); sfx('open'); buzz('big'); if (r >= 2) shake(0.05, 0.1);
+  $('cName').textContent = RAR[r].name; $('cLines').innerHTML = rw.lines.map(l => `<div>${l}</div>`).join('');
+  const first = $('cLines').firstChild, j = rw.give.j, t0 = performance.now(), dur = reduce ? 0 : 800;
+  const tick = () => { const k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1; if (first) first.textContent = '+' + fmt(j * (1 - (1 - k) ** 3)) + 'J'; if (k < 1 && cst) requestAnimationFrame(tick); };
+  tick(); cst.busy = false;
+}
+function chestOk() {
+  if (!cst || !cst.rw) return; const g = cst.rw.give;
+  if (g.tix) S.tix.win = (S.tix.win || 0) + g.tix;
+  if (g.dz) S.dz.own[g.dz.k] = 1;
+  if (g.hs) S.hs.own[g.hs.k] = 1;
+  S.chests.shift(); cst = null; const x = $('chestx'); x.className = 'chestx'; x.setAttribute('aria-hidden', 'true');
+  gift(g.j); burst(spots[S.pick || 'jan'].x, 14, g.j); sfx('win'); setTimeout(() => sfx('coin'), 220); save(); hud();
+  pumpT = -0.6;
+}
+$('cbox').addEventListener('click', chestTap);
+$('cbox').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chestTap(); } });
+$('chestx').addEventListener('click', e => { if (e.target === $('chestx') || e.target.classList.contains('cwrap')) chestTap(); });
+$('cOk').addEventListener('click', e => { e.stopPropagation(); chestOk(); });
+// ---- 今日のミッション（毎日3つ。ぜんぶ達成でもう1箱） ----
+const MS = [
+  {k: 'round', t: n => `じゃんけんを${n}回`, g: [30, 60, 120]},
+  {k: 'win', t: n => `${n}回当てる`, g: [15, 30, 60]},
+  {k: 'streak', t: n => `${n}連勝する`, g: [5, 8, 12], top: true},
+  {k: 'aiko', t: n => `あいこを${n}回`, g: [5, 10, 20]},
+  {k: 'crit', t: n => `大当たりを${n}回`, g: [1, 3, 6], need: () => lv('crit') > 0},
+  {k: 'buy', t: n => `強化を${n}回買う`, g: [5, 10, 20]},
+  {k: 'ev', t: n => `出来事を${n}回見る`, g: [1, 2, 3], need: () => S.rounds >= 8},
+  {k: 'fever', t: n => `フィーバーに${n}回入る`, g: [1, 2, 4]},
+  {k: 'chance', t: n => `チャンスで${n}回当てる`, g: [1, 3, 5], need: () => S.rounds >= 10},
+];
+const msOpen = () => devOn || S.rounds >= 5;
+function dlyRoll() {
+  if (S.dly && S.dly.d === DAY()) return;
+  const di = S.rank < 10 ? 0 : S.rank < 30 ? 1 : 2, pool = MS.filter(m => !m.need || m.need()), out = [];
+  while (out.length < 3 && pool.length) { const m = pool.splice(Math.random() * pool.length | 0, 1)[0]; out.push({k: m.k, g: m.g[di], n: 0, got: false}); }
+  S.dly = {d: DAY(), list: out, all: false}; msBadge();
+}
+function dly(k, v = 1) {
+  if (!S.dly || !msOpen()) return; let done = false;
+  for (const m of S.dly.list) { if (m.k !== k || m.got || m.n >= m.g) continue; const d = MS.find(x => x.k === k); m.n = d.top ? Math.max(m.n, v) : m.n + v; if (m.n >= m.g) done = true; }
+  if (done) { banner('ミッション達成！', 'mi'); setTimeout(() => sfx('mi'), 300); }
+  msBadge(); if (openSheet === 'missions') renderMs();
+}
+function msBadge() {
+  const L = S.dly ? S.dly.list : [], n = L.filter(m => !m.got && m.n >= m.g).length + (L.length && L.every(m => m.got) && !S.dly.all ? 1 : 0);
+  const b = $('msBadge'); b.textContent = n; b.classList.toggle('on', n > 0 && msOpen());
+}
+const ci = r => `<i class="ci r${r}"></i>`;
+function renderMs() {
+  dlyRoll(); const L = S.dly.list, gotN = L.filter(m => m.got).length;
+  let h = L.map((m, i) => {
+    const d = MS.find(x => x.k === m.k), ok = m.n >= m.g, p = Math.min(1, m.n / m.g);
+    return `<div class="row ms${m.got ? ' got' : ok ? ' ok' : ''}"><div><h3>${ci(1)}${d.t(m.g)}</h3><p>${fmt(Math.min(m.n, m.g))} / ${fmt(m.g)}</p><div class="pg"><u style="width:${p * 100}%"></u></div></div>` +
+      (m.got ? '<button class="buy max" disabled>済み</button>' : `<button class="buy claim" data-mi="${i}" ${ok ? '' : 'disabled'}>受け取る</button>`) + '</div>';
+  }).join('');
+  const all = L.every(m => m.got);
+  h += `<div class="row ms all${S.dly.all ? ' got' : all ? ' ok' : ''}"><div><h3>${ci(2)}ぜんぶ達成</h3><p>${gotN} / ${L.length}</p><div class="pg"><u style="width:${gotN / L.length * 100}%"></u></div></div>` +
+    (S.dly.all ? '<button class="buy max" disabled>済み</button>' : `<button class="buy claim" data-mi="all" ${all ? '' : 'disabled'}>受け取る</button>`) + '</div>';
+  h += `<div class="lbmini">${lbCells()}</div>`;
+  $('msList').innerHTML = h;
+}
+$('msList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-mi]'); if (!b || b.disabled) return; const i = b.dataset.mi;
+  if (i === 'all') { if (S.dly.all || !S.dly.list.every(m => m.got)) return; S.dly.all = true; chestAdd(2); }
+  else { const m = S.dly.list[+i]; if (!m || m.got || m.n < m.g) return; m.got = true; chestAdd(1); }
+  sfx('buy'); buzz('win'); save(); msBadge(); sheet(null); pumpT = -0.35;
+});
+function msTab() { const b = $('missionBtn'), o = msOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'ミッション' : 'ミッション（まだ開いていません）'); msBadge(); }
+$('missionBtn').addEventListener('click', () => { sfx('tap'); if (!msOpen()) { toast('ミッションはまだ開いていません'); return; } renderMs(); sheet('missions'); });
+// ---- ログインボーナス：1日1回。7日目は金の宝箱 ----
+const lbR = n => n === 7 ? 2 : n >= 4 ? 1 : 0;
+function lbCells(today) {
+  return Array.from({length: 7}, (_, i) => { const d = i + 1, done = d < S.lb.n || (d === S.lb.n && S.lb.last === DAY());
+    return `<div class="${d === 7 ? 'd7 ' : ''}${done ? 'done ' : ''}${today === d ? 'today' : ''}">${ci(lbR(d))}<span>${d}日目</span></div>`; }).join('');
+}
+let lbOn = false;
+function lbShow() {
+  S.lb.n = S.lb.n % 7 + 1; S.lb.last = DAY(); save(); lbOn = true;
+  $('lbDays').innerHTML = lbCells(S.lb.n); $('lbx').classList.add('on'); sfx('pop');
+}
+$('lbOk').addEventListener('click', () => { if (!lbOn) return; lbOn = false; $('lbx').classList.remove('on'); chestAdd(lbR(S.lb.n)); sfx('buy'); buzz('win'); save(); pumpT = -0.4; });
+// ---- はじめての大台 ----
+const MSL = [[1e4, '1万'], [1e8, '1億'], [1e12, '1兆'], [1e16, '1京'], [1e20, '1垓']];
+function msCheck() {
+  if (S.ms == null) return; let hit = null;
+  while (S.ms < MSL.length && S.money >= MSL[S.ms][0]) hit = MSL[S.ms++];
+  if (hit) { banner(`はじめての${hit[1]}！`, 'ms'); rainFx(hit[0] / 10); setTimeout(() => sfx('jp'), 150); buzz('big'); chestAdd(2); save(); }
+}
+// ---- 出す順番：おかえり→ログインボーナス→宝箱。シートや別の画面が開いている間は待つ ----
+let pumpT = 0, msWas = false;
+const busyUi = () => !started || $('modal').classList.contains('on') || lbOn || cst || openSheet || (Q && Q.isOpen()) || $('coach').classList.contains('on');
+function stepDopa(dt) {
+  pumpT += dt; if (pumpT < 0.5) return; pumpT = 0;
+  if (!S.dly || S.dly.d !== DAY()) { if (msOpen()) dlyRoll(); }
+  const mo = msOpen(); if (mo !== msWas) { if (mo && msWas !== null && started && S.rounds >= 5 && !devOn) { toast('ミッションが開きました'); sfx('win'); } msWas = mo; msTab(); if (mo) dlyRoll(); }
+  if (busyUi()) return;
+  if (msOpen() && S.lb.last !== DAY()) { lbShow(); return; }
+  if (S.chests.length) chestShow(S.chests[0]);
+}
+function dopaInit() {
+  S.xp = S.xp || 0; S.rank = S.rank || 1; S.chests = [...(S.chests || [])]; S.lb = {last: 0, n: 0, ...(S.lb || {})};
+  if (S.ms == null) S.ms = MSL.filter(m => S.money >= m[0]).length;
+  msWas = msOpen(); fevShown = fevLv(); fevApply(true); rankUi(); msTab(); if (msOpen()) dlyRoll();
+}
+function dopaReset() { S.xp = 0; S.rank = 1; S.chests = []; S.lb = {last: 0, n: 0}; S.dly = null; S.ms = 0; chanceOff(); fevShown = 0; fevApply(true); rankUi(); msWas = false; msTab(); }
+
 // ================= ループ =================
 const clock = new THREE.Clock();
 let started = false, pulse = 0;
@@ -1762,7 +1968,7 @@ renderer.setAnimationLoop(() => {
   { const now = Date.now(); if (started && now - wallT > 5000) welcomeBack(); wallT = now; }
   if (started) { roundT += dt; while (steps.length && steps[0].s <= roundT) steps.shift().fn(); }
   for (const k in chars) chars[k].mixer.update(dt);
-  stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt); stepExtra(dt);
+  stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt); stepExtra(dt); stepDopa(dt);
   if (winT > 0) { winT = Math.max(0, winT - dt); const c = $('winChip'), sec = Math.ceil(winT); c.hidden = !winT; if (c.dataset.s != sec) { c.dataset.s = sec; c.textContent = '勝ちっぱなし ' + sec; if (!winT && openSheet === 'shop') renderShop(); } }
   if (started && questOpen()) { questT += dt; if (questT >= QUEST_SEC) { questT -= QUEST_SEC; questEarn(); } }
   pulse += dt; if (glow.visible) { beamMat.opacity = 0.42 + 0.18 * Math.sin(pulse * 5); halo.rotation.z += dt; }
@@ -1771,7 +1977,7 @@ renderer.setAnimationLoop(() => {
   Q.frame(dt, cv);
 });
 Promise.all([load('jan'), load('mane')]).then(([j, m]) => {
-  chars.jan = j; chars.mane = m; initFace(j); initFace(m);
+  chars.jan = j; chars.mane = m; initFace(j); initFace(m); dopaInit();
   setHandsUI(); setTend(S.tend, true); questTab(); applyWide(); rebuild(); topTier(); $('money').textContent = fmt(S.money);
   { const p = S.pick; S.pick = null; choose(p); }
   hud(); const l = $('load'); l.style.opacity = 0; setTimeout(() => l.remove(), 400);
