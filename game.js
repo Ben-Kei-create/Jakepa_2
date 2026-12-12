@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.19.1
+// ジャン・マネー 試作 v0.20.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -439,7 +439,7 @@ function load(key) {
       const hit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.8, 1.1), new THREE.MeshBasicMaterial({visible: false}));
       hit.position.y = 0.8; hit.userData.key = key; root.add(hit);
       const c = {key, root, mixer, actions, mats, hit, current: null};
-      root.position.set(spots[key].x, 0, spots[key].z); root.rotation.y = spots[key].yaw;
+      root.rotation.order = 'YXZ'; root.position.set(spots[key].x, 0, spots[key].z); root.rotation.y = spots[key].yaw;
       scene.add(root); setHand(c, 'rock'); play(c, 'idle', 0); res(c);
     }, rej));
   });
@@ -639,7 +639,7 @@ function beats(a, b) { return (a === 'rock' && b === 'scissors') || (a === 'scis
 
 // ================= 1回のじゃんけん =================
 let steps = [], roundT = 0, aiko = 0;
-const aikoMul = () => Math.round((1 + aiko * uv('aikoUp')) * 10) / 10;
+const aikoMul = () => Math.round((1 + aiko * (uv('aikoUp') + pk('aiko', 0))) * 10) / 10;
 function round() {
   const both = [chars.jan, chars.mane], k = uv('speed'), skip = S.up.call;
   for (const c of both) c.mixer.timeScale = 1 / k;
@@ -664,6 +664,7 @@ function round() {
       if (first) myPick = S.pick;
       hj = HANDS[Math.random() * 3 | 0]; hm = HANDS[Math.random() * 3 | 0];
       // 選んだ方は得意の手を出しやすい（相手はふつう）
+      hj = favHand('jan'); hm = favHand('mane');
       if (myPick) { const t = S.tend === 'bal' ? HANDS[Math.random() * 3 | 0] : Math.random() < uv('tendRate') ? S.tend : HANDS.filter(h => h !== S.tend)[Math.random() * 2 | 0]; if (myPick === 'jan') hj = t; else hm = t; }
       // 勝ちっぱなしチケット中は、選んだ方の手に負ける手を相手が出す
       if (myPick && (winT > 0 || (first && gekiWin))) { const mh = myPick === 'jan' ? hj : hm, lo = {rock: 'scissors', scissors: 'paper', paper: 'rock'}[mh]; if (myPick === 'jan') hm = lo; else hj = lo; }
@@ -673,8 +674,8 @@ function round() {
   };
   const settle = (s, hj, hm) => {
     // ファイトマネーは、どちらかを選んでいるときだけ入る
-    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * (hj === hm ? uv('aikoFight') : 1) * boostMul()) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
-    if (myPick && Math.random() < uv('rain')) { const r = uv('prize') * 10; S.money += r; spill(r, 0, myPick); gainPop(r, true); rainFx(r); toast(TIERS[fxTier(r / 10)].name + 'の雨！ +' + fmt(r) + 'J'); }
+    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * pk('fight', 1) * (hj === hm ? uv('aikoFight') : 1) * boostMul()) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
+    if (myPick && Math.random() < uv('rain') + pk('rain', 0)) { const r = uv('prize') * 10; S.money += r; spill(r, 0, myPick); gainPop(r, true); rainFx(r); toast(TIERS[fxTier(r / 10)].name + 'の雨！ +' + fmt(r) + 'J'); }
     if (hj === hm) {
       aiko++; hud(true); sfx('aiko'); gainPop(fight); if (myPick) dly('aiko');
       at(s + 0.15 * k, () => { say('あいこで'); both.forEach(c => play(c, 'ken')); cards(); });
@@ -682,29 +683,30 @@ function round() {
     }
     const win = beats(hj, hm) ? 'jan' : 'mane', lose = win === 'jan' ? 'mane' : 'jan'; lastWinner = win;
     play(chars[win], 'win', 0.1); play(chars[lose], 'lose', 0.1); face(chars[win], 'happy'); face(chars[lose], 'sad'); cards(hj, hm, win);
+    poseStart(win, true); poseStart(lose, false); voice(win, true); if (myPick && myPick !== win) voice(myPick, false);
     let jpHit = false;
     const am = aikoMul(), mine = myPick === 'jan' ? hj : hm;
     if (!myPick) { say(''); burst(spots[win].x, 6, uv('prize')); }
     else if (myPick === win) {
       S.streak++; S.best = Math.max(S.best, S.streak);
-      const crit = Math.random() < uv('crit') + (rCh === 'geki' ? 0.4 : 0); jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006) * (rCh === 'geki' ? 5 : 1); const fm = fevMul(); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
-      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') : 1) * (jpHit ? 30 : 1) * fm * boostMul());
+      const crit = Math.random() < uv('crit') + pk('crit', 0) + (rCh === 'geki' ? 0.4 : 0); jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006) * (rCh === 'geki' ? 5 : 1); const fm = fevMul(); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
+      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * pk('prize', 1) * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') + pk('critMul', 0) : 1) * (jpHit ? 30 : 1) * fm * boostMul());
       S.money += prize;
-      S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth')) * 100) / 100);
+      S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth') + pk('growth', 0)) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
       const sub = [fm > 1 ? `フィーバー×${fm}` : '', boostMul() > 1 ? 'ブースト×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
       say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
       dly('win'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
     } else {
       burst(spots[win].x, 6, fight);
-      const had = S.streak; S.streak = 0; S.mult = Math.max(1, Math.round((1 + (S.mult - 1) * uv('keep')) * 10) / 10);
-      const ins = Math.floor(uv('prize') * uv('insure')); if (ins) { S.money += ins; spill(ins, 0, myPick); }
+      const had = S.streak; S.streak = 0; S.mult = Math.max(1, Math.round((1 + (S.mult - 1) * Math.min(0.95, uv('keep') + pk('keep', 0))) * 10) / 10);
+      const ins = Math.floor(uv('prize') * (uv('insure') + pk('insure', 0))); if (ins) { S.money += ins; spill(ins, 0, myPick); }
       say(''); stamp('lose', 'はずれ', had >= 2 ? `${had}連勝でストップ` : ''); gainPop(fight + ins); sfx('lose');
     }
     chanceOff();
     if (myPick) { S.rounds++; const w = myPick === win; addXp((1 + (w ? 1 + Math.floor(S.streak / 5) : 0)) * (fevLv() ? 2 : 1)); dly('round'); fevApply(); }
     aiko = 0; hud(true); save(); tutorialAfterRound(myPick);
-    at(s + 1.4 * k * uv('tempo') + (jpHit ? JP_DUR : 0), () => { say(''); round(); });
+    at(s + 1.4 * k * uv('tempo') * pk('tempo', 1) + (jpHit ? JP_DUR : 0), () => { say(''); round(); });
   };
   throwAt(t, skip === 5 ? 'ショ' : 'ポン', true);
 }
@@ -1397,7 +1399,91 @@ function applyChar(key, k) {
   const a = makeAcc(it.k, key); c.acc = a.head; c.accB = a.body;
   (c.root.getObjectByName('head') || c.root).add(a.head); (c.root.getObjectByName('body') || c.root).add(a.body);
   charGlow();
-  const id = key === 'jan' ? 'handJ' : 'handM', e = $(id); e.querySelector('.who').textContent = it.name; e.setAttribute('aria-label', it.name + 'を選ぶ');
+  const id = key === 'jan' ? 'handJ' : 'handM', e = $(id); e.querySelector('.who').textContent = it.name + ' ' + (FAV_IC[PERS[it.k]?.fav] || ''); e.setAttribute('aria-label', it.name + 'を選ぶ');
+}
+// ================= キャラの個性：得意の手・特技・勝ち／負けのポーズ・声 =================
+// fav：そのキャラがよく出す手（選んでいない側はこの手を出しやすい）／pk：選んだときの特技／win・lose：ポーズ／vo：声（高さ・音色・音の並び）
+const PERS = {
+  jan:   {fav: 'rock',     pk: ['growth', 0.2],  win: ['fist', 'jump', 'dance', 'hop3'],       lose: 'slump',   vo: [523, 'square', [0, 4, 7]]},
+  mane:  {fav: 'paper',    pk: ['insure', 0.1],  win: ['twirl', 'bow', 'wave', 'bounce'],      lose: 'sink',    vo: [659, 'triangle', [0, 3, 7, 12]]},
+  neko:  {fav: 'scissors', pk: ['crit', 0.05],   win: ['flip', 'bounce', 'twirl', 'hop3'],     lose: 'shiver',  vo: [880, 'sine', [0, 7, 12], 1.25]},
+  kappa: {fav: 'paper',    pk: ['aiko', 0.5],    win: ['float', 'dance', 'wave', 'bounce'],    lose: 'topple',  vo: [392, 'triangle', [0, 5, 9]]},
+  ninja: {fav: 'scissors', pk: ['tempo', 0.85],  win: ['flip', 'dash', 'vanish', 'spin'],      lose: 'spinout', vo: [784, 'square', [0, 12, 7, 12]]},
+  alien: {fav: 'rock',     pk: ['rain', 0.03],   win: ['float', 'vibrate', 'twirl', 'moon'],   lose: 'spinout', vo: [1046, 'sine', [0, 6, 0, 9], 0.8]},
+  robo:  {fav: 'rock',     pk: ['fight', 3],     win: ['vibrate', 'grow', 'spin', 'moon'],     lose: 'topple',  vo: [330, 'sawtooth', [0, 0, 7, 12]]},
+  oni:   {fav: 'rock',     pk: ['critMul', 2],   win: ['stomp', 'grow', 'shake', 'fist'],      lose: 'flat',    vo: [196, 'sawtooth', [0, 3, 0, 7]]},
+  king:  {fav: 'paper',    pk: ['prize', 2],     win: ['royal', 'bow', 'grow', 'wave'],        lose: 'sink',    vo: [440, 'square', [0, 4, 7, 12]]},
+  queen: {fav: 'scissors', pk: ['keep', 0.3],    win: ['royal', 'twirl', 'bow', 'float'],      lose: 'shiver',  vo: [880, 'triangle', [0, 4, 9, 12]]},
+  goldJ: {fav: 'rock',     pk: ['prize', 4],     win: ['shine', 'royal', 'flip', 'stomp'],     lose: 'slump',   vo: [784, 'square', [0, 4, 7, 12, 16]]},
+  goldM: {fav: 'paper',    pk: ['prize', 4],     win: ['shine', 'royal', 'twirl', 'float'],    lose: 'sink',    vo: [988, 'triangle', [0, 4, 7, 12, 16]]},
+};
+const PK_NAME = {growth: v => `連勝の伸び+${v}`, insure: v => `はずれ保険+${pct(v)}`, crit: v => `大当たり+${pct(v)}`, aiko: v => `あいこ+${v}`, tempo: v => `テンポ${pct(1 / v - 1)}アップ`,
+  rain: v => `コインの雨+${pct(v)}`, fight: v => `ファイトマネー×${v}`, critMul: v => `大当たり倍率+${v}`, prize: v => `賞金×${v}`, keep: v => `持ち越し+${pct(v)}`};
+const FAV_IC = {rock: '✊', scissors: '✌️', paper: '🖐️'};
+const persText = k => { const p = PERS[k]; return p ? `${FAV_IC[p.fav]} ${PK_NAME[p.pk[0]](p.pk[1])}` : ''; };
+const curK = key => key === 'jan' ? S.dz.cL : key === 'mane' ? S.dz.cR : (S.dz.cP || 'pon');
+const pers = key => PERS[curK(key)] || PERS[key === 'mane' ? 'mane' : 'jan'];
+// 選んでいるキャラの特技（その種類でなければ def）
+const pk = (kind, def) => { const p = S.pick && chars[S.pick] ? pers(S.pick).pk : null; return p && p[0] === kind ? p[1] : def; };
+// 選んでいない側は、得意の手を少し多めに出す
+const favHand = key => Math.random() < 0.22 ? pers(key).fav : HANDS[Math.random() * 3 | 0];
+
+const EZ = x => 1 - (1 - x) ** 3;
+const POSE = {
+  jump:    {d: 0.9, f: (t, o) => { o.y = Math.abs(Math.sin(t * Math.PI * 2)) * 0.32; }},
+  hop3:    {d: 1.0, f: (t, o) => { o.y = Math.abs(Math.sin(t * Math.PI * 3)) * 0.22; o.ry = Math.min(2, Math.floor(t * 3)) * 0.7; }},
+  fist:    {d: 0.9, f: (t, o) => { const k = Math.min(1, t * 1.4); o.y = Math.sin(k * Math.PI) * 0.5; if (t < 0.12) o.sy = 1 - 0.22 * Math.sin(t / 0.12 * Math.PI); }},
+  bounce:  {d: 0.8, f: (t, o) => { const w = Math.sin(t * Math.PI * 4) * (1 - t); o.sy = 1 + w * 0.25; o.s = 1 - w * 0.08; }},
+  dance:   {d: 1.1, f: (t, o) => { o.rz = Math.sin(t * Math.PI * 6) * 0.22 * (1 - t * 0.5); o.y = Math.abs(Math.sin(t * Math.PI * 6)) * 0.08; o.ry = Math.sin(t * Math.PI * 3) * 0.4; }},
+  twirl:   {d: 0.9, f: (t, o) => { o.ry = EZ(t) * Math.PI * 4; o.y = Math.sin(t * Math.PI) * 0.12; }},
+  spin:    {d: 1.0, f: (t, o) => { o.ry = EZ(t) * Math.PI * 2; o.y = Math.sin(t * Math.PI) * 0.35; }},
+  flip:    {d: 0.9, piv: 1, f: (t, o) => { const k = Math.min(1, t * 1.15); o.y = Math.sin(k * Math.PI) * 0.6; o.rx = -EZ(k) * Math.PI * 2; }},
+  bow:     {d: 1.1, f: (t, o) => { o.rx = Math.sin(Math.min(1, t * 1.2) * Math.PI) * 0.55; }},
+  wave:    {d: 1.0, f: (t, o) => { o.rz = Math.sin(t * Math.PI * 4) * 0.25 * (1 - t); o.y = Math.sin(t * Math.PI) * 0.1; }},
+  shake:   {d: 0.8, f: (t, o) => { o.rz = Math.sin(t * Math.PI * 10) * 0.18 * (1 - t); }},
+  float:   {d: 1.4, f: (t, o) => { o.y = Math.sin(t * Math.PI) * 0.5; o.rz = Math.sin(t * Math.PI * 4) * 0.1; o.ry = Math.sin(t * Math.PI * 2) * 0.5; }},
+  dash:    {d: 0.9, f: (t, o) => { const k = Math.sin(t * Math.PI); o.z = k * 0.55; o.s = 1 + k * 0.15; }},
+  vanish:  {d: 1.0, f: (t, o) => { o.s = t < 0.3 ? 1 - EZ(t / 0.3) * 0.999 : t < 0.55 ? 0.001 : 0.001 + EZ((t - 0.55) / 0.45) * 0.999; o.ry = t * Math.PI * 2; }},
+  vibrate: {d: 0.9, f: (t, o) => { const a = 0.05 * (1 - t); o.x = (Math.random() - 0.5) * a; o.z = (Math.random() - 0.5) * a; o.y = Math.abs(Math.sin(t * Math.PI * 8)) * 0.06; }},
+  grow:    {d: 1.1, f: (t, o) => { o.s = 1 + Math.sin(Math.min(1, t * 1.1) * Math.PI) * 0.35; }},
+  moon:    {d: 1.2, f: (t, o) => { o.z = -Math.sin(t * Math.PI) * 0.4; o.rz = Math.sin(t * Math.PI * 8) * 0.06; }},
+  stomp:   {d: 1.0, f: (t, o, c, p) => { if (t < 0.55) o.y = Math.sin(t / 0.55 * Math.PI) * 0.7; else { o.sy = 1 - Math.sin((t - 0.55) / 0.45 * Math.PI) * 0.2; if (!p.hit) { p.hit = 1; shake(0.05); buzz('tap'); } } }},
+  royal:   {d: 1.6, f: (t, o) => { o.y = Math.sin(t * Math.PI) * 0.35; o.ry = EZ(t) * Math.PI * 2; o.s = 1 + Math.sin(t * Math.PI) * 0.1; }},
+  shine:   {d: 1.4, f: (t, o, c, p) => { o.y = Math.sin(t * Math.PI) * 0.4; o.ry = EZ(t) * Math.PI * 4; if (!p.b && t > 0.4) { p.b = 1; burst(spots[c.key].x, 14, 1e15); } }},
+  // 負け
+  slump:   {d: 1.2, f: (t, o) => { const k = Math.sin(Math.min(1, t * 1.1) * Math.PI); o.sy = 1 - k * 0.15; o.rx = k * 0.3; }},
+  sink:    {d: 1.2, f: (t, o) => { o.y = -Math.sin(t * Math.PI) * 0.25; }},
+  shiver:  {d: 1.0, f: (t, o) => { o.x = Math.sin(t * 90) * 0.025 * (1 - t); o.sy = 1 - Math.sin(t * Math.PI) * 0.06; }},
+  topple:  {d: 1.3, f: (t, o) => { const k = t < 0.35 ? EZ(t / 0.35) : t < 0.7 ? 1 : 1 - EZ((t - 0.7) / 0.3); o.rz = k * 1.1; o.y = k * 0.1; }},
+  spinout: {d: 1.2, f: (t, o) => { o.ry = Math.sin(t * Math.PI) * Math.PI * 1.5; o.rz = Math.sin(t * Math.PI * 6) * 0.15 * (1 - t); }},
+  flat:    {d: 1.2, f: (t, o) => { const k = Math.sin(Math.min(1, t * 1.1) * Math.PI); o.sy = 1 - k * 0.5; o.s = 1 + k * 0.15; }},
+};
+function poseStart(key, win) {
+  const c = chars[key]; if (!c || reduce) return;
+  const p = pers(key), list = win ? p.win : [p.lose];
+  // 10連勝ごとは、そのキャラのいちばん派手なポーズ
+  const k = win && key === S.pick && S.streak && S.streak % 10 === 0 ? list[0] : list[Math.random() * list.length | 0];
+  c.pz = {k, t: 0, st: {}};
+}
+function stepPose(dt) {
+  for (const key in chars) {
+    const c = chars[key], z = c.pz; if (!z) continue;
+    if (jp) { c.pz = null; continue; }
+    const P = POSE[z.k], sp = spots[key]; z.t += dt; const t = Math.min(1, z.t / (P.d * Math.min(1.4, uv('speed'))));
+    const o = {x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, s: 1, sy: 1};
+    if (t < 1) P.f(t, o, c, z.st);
+    let lx = 0, ly = 0; if (P.piv) { const h = 0.45; ly = h - h * Math.cos(o.rx); lx = -h * Math.sin(o.rx); }
+    c.root.position.set(sp.x + o.x + Math.sin(sp.yaw) * lx, o.y + ly, sp.z + o.z + Math.cos(sp.yaw) * lx);
+    c.root.rotation.set(o.rx, sp.yaw + o.ry, o.rz); c.root.scale.set(o.s, o.s * o.sy, o.s);
+    if (t >= 1) c.pz = null;
+  }
+}
+// 声：勝ったキャラが短く鳴く（負けたときは選んだキャラだけ）
+function voice(key, win) {
+  if (adMute || !S.sound || !ac || ac.state !== 'running' || (Q && Q.isOpen()) || !chars[key]) return;
+  const [f, w, pat, sl] = pers(key).vo, d = 0.075;
+  if (win) pat.forEach((n, i) => tone(f * 2 ** (n / 12), 0.3 + i * d, d * 1.5, w, 0.035, i === pat.length - 1 ? (sl || 1.06) : 0));
+  else { tone(f * 0.84, 0.25, 0.14, w, 0.035, 0.85); tone(f * 0.63, 0.4, 0.26, w, 0.03, 0.7); }
 }
 // ---- 両手・ロボの手の見た目 ----
 // 両手：出す方の腕を写して、反対の肩につける（鏡うつし）。もとの反対の腕は隠す。毎フレーム、出す方の腕の動きを写す
@@ -1506,10 +1592,10 @@ function renderDesign() {
     const sw = dzTab === 'char' ? `<i class="sw ch ${it.side}" style="background:#${it.t.toString(16).padStart(6, '0')}"></i>` : `<i class="sw${dzTab === 'coin' ? ' coin' : ''}" style="background:${it.sw || '#' + it.c.toString(16).padStart(6, '0')}"></i>`;
     if (!show) return `<div class="row locked"><div><h3>？？？</h3></div><button class="buy" disabled aria-label="まだ買えません">🔒</button></div>`;
     if (!own && chLock(it)) return chRow(it, '');
-    if (!own) return `<div class="row dz" data-dz="${it.k}"><div><h3>${sw}${it.name}</h3></div><button class="buy" data-dk="${it.k}" data-p="${it.p}" ${h < it.p ? 'disabled' : ''} aria-label="${it.name}を${fmt(it.p)}Jで買う">${fmt(it.p)}J</button></div>`;
+    if (!own) return `<div class="row dz" data-dz="${it.k}"><div><h3>${sw}${it.name}</h3>${dzTab === 'char' ? `<p>${persText(it.k)}</p>` : ''}</div><button class="buy" data-dk="${it.k}" data-p="${it.p}" ${h < it.p ? 'disabled' : ''} aria-label="${it.name}を${fmt(it.p)}Jで買う">${fmt(it.p)}J</button></div>`;
     const using = dzTab === 'orn' ? !!S.dz.orn[it.k] : dzTab === 'char' ? S.dz['c' + it.side] === it.k : S.dz[dzTab] === it.k;
     const label = dzTab === 'orn' ? (using ? 'しまう' : '置く') : (using ? '使用中' : '使う');
-    return `<div class="row dz own${using ? ' using' : ''}" data-dz="${it.k}"><div><h3>${sw}${it.name}</h3></div><button class="buy use2${using && dzTab !== 'orn' ? ' max' : ''}" data-du="${it.k}" ${using && dzTab !== 'orn' ? 'disabled' : ''} aria-label="${it.name}を${label}">${label}</button></div>`;
+    return `<div class="row dz own${using ? ' using' : ''}" data-dz="${it.k}"><div><h3>${sw}${it.name}</h3>${dzTab === 'char' ? `<p>${persText(it.k)}</p>` : ''}</div><button class="buy use2${using && dzTab !== 'orn' ? ' max' : ''}" data-du="${it.k}" ${using && dzTab !== 'orn' ? 'disabled' : ''} aria-label="${it.name}を${label}">${label}</button></div>`;
   }).join('');
 }
 function useDz(k) {
@@ -2140,6 +2226,7 @@ renderer.setAnimationLoop(() => {
   { const now = Date.now(); if (started && now - wallT > 5000) welcomeBack(); wallT = now; }
   if (started) { roundT += dt; while (steps.length && steps[0].s <= roundT) steps.shift().fn(); }
   for (const k in chars) chars[k].mixer.update(dt);
+  stepPose(dt);
   stepCoins(dt); stepPile(dt); stepBigs(dt); stepDesign(dt); stepHands(); stepAuto(dt); stepRoomba(dt); stepMoney(dt); stepExtra(dt); stepDopa(dt); stepChests(dt);
   if (winT > 0) { winT = Math.max(0, winT - dt); const c = $('winChip'), sec = Math.ceil(winT); c.hidden = !winT; if (c.dataset.s != sec) { c.dataset.s = sec; c.textContent = '勝ちっぱなし ' + sec; if (!winT && openSheet === 'shop') renderShop(); } }
   if (started && questOpen() && chDone() > (S.uraCh || 0)) { // 章をクリアしたら、裏ショップに新しい品が並んだことを知らせる
