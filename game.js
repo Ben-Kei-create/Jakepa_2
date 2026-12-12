@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.28.0
+// ジャン・マネー 試作 v0.28.1
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -18,20 +18,20 @@ function fmt(n) {
 // ================= セーブ =================
 const KEY = 'janmoney.v1';
 // pick は初めからジャン。どちらも選んでいない状態は作らない
-const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 6, up: {}, spd100: 1, lv100: 1, sound: true, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, st: {}, ach: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, eq: {on: []}, autoOff: false, xp: 0, rank: 1, chests: [], dly: null};
+const DEF = {money: 0, streak: 0, mult: 1, best: 0, tend: 'rock', pick: 'jan', open: 6, up: {}, spd100: 1, lv100: 1, sound: false, vib: true, handsUI: true, tut: 0, last: Date.now(), rounds: 0, pend: 0, pip: true, q: QDEF(), ura: {}, st: {}, ach: {}, tix: {dbl: 0, win: 0}, tixB: {dbl: 0, win: 0}, eq: {on: []}, autoOff: false, xp: 0, rank: 1, chests: [], dly: null};
 let hadSave = false;
 // ジャーマネの最大は9999垓。それより上は増えない
 const MAX_J = 9999e20;
 // セーブの読み込み：localStorage、その控え、アプリ（iOS）が持っているファイルの中から、こわれていない一番新しいものを使う。
 // アップデートで localStorage が消えても、アプリのファイルから戻る。形が変わったら SAVE_VER を上げて migrate に足す
-const SAVE_VER = 2;
+const SAVE_VER = 3;
 function loadRaw() {
   const c = [];
   for (const k of [KEY, KEY + '.bak']) { try { const o = JSON.parse(localStorage.getItem(k)); if (o && typeof o === 'object') c.push(o); } catch (e) {} }
   try { if (typeof globalThis.__nativeSave === 'string') { const o = JSON.parse(globalThis.__nativeSave); if (o && typeof o === 'object') c.push(o); } } catch (e) {}
   return c.reduce((a, o) => (!a || (o.last || 0) > (a.last || 0)) ? o : a, null);
 }
-function migrate(o) { const v = o.ver || 1; /* v1→v2：形は同じ。ここから先の変更はここに足す */ o.ver = SAVE_VER; return o; }
+function migrate(o) { const v = o.ver || 1; /* v1→v2：形は同じ。ここから先の変更はここに足す */ if (v < 3) { o.sound = false; o.vib = true; } /* v3：音は最初オフ、振動は最初オン（1回だけ） */ o.ver = SAVE_VER; return o; }
 let S = (() => { try { const s = loadRaw(); if (s) { migrate(s); hadSave = true; const o = {...DEF, ...s, up: {...s.up}}; delete o.stance; if (!s.lv100) o.lv100 = 0; if (!s.spd100) o.spd100 = 0; /* 前の保存は段の置きかえをする */ o.q = {...QDEF(), ...(s.q || {})}; o.q.items = {...o.q.items}; o.q.seen = {...o.q.seen}; o.ura = {...(s.ura || {})}; o.tix = {dbl: 0, win: 0, ...(s.tix || {})}; o.tixB = {dbl: 0, win: 0, ...(s.tixB || {})}; o.eq = {on: [...((s.eq && s.eq.on) || [])]}; if (o.pick !== 'jan' && o.pick !== 'mane') o.pick = 'jan'; return o; } } catch (e) {} return structuredClone(DEF); })();
 const dzDef = () => ({open: false, own: {base: 1, copper: 1, jan: 1, mane: 1}, stage: 'base', coin: 'copper', orn: {}, cL: 'jan', cR: 'mane', glove: 'gNone', cos: 'cNone', size: 'sz1', font: 'fBase', pose: {jan: {dx: 0, dz: 0, ry: 0}, mane: {dx: 0, dz: 0, ry: 0}}});
 S.dz = Object.assign(dzDef(), S.dz || {}); S.dz.own = {...S.dz.own, fBase: 1}; if (S.handsUI === false) S.dz.own.uiHands = 1; /* 前の版で札を消していた人は、そのまま消せる */ S.dz.orn = {...S.dz.orn}; S.dz.pose = {jan: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.jan || {})}, mane: {dx: 0, dz: 0, ry: 0, ...(S.dz.pose?.mane || {})}};
@@ -228,8 +228,8 @@ function intro(l) {
   l.className = 'load intro'; l.style.setProperty('--k', k);
   l.innerHTML = `<div class="irays"></div><div class="iflash"></div>${P}<b class="ij">ジャン</b><b class="im">マネー</b><div class="ilogo"><b>ジャン・マネー</b><small id="iCount">0J</small></div>`;
   const ts = [], at = (t, f) => ts.push(setTimeout(f, t * k * 1000));
-  at(0.35, () => { sfx('thud'); buzz('tap'); }); at(0.75, () => { sfx('thud'); buzz('tap'); });
-  at(1.2, () => { sfx('jp'); setTimeout(() => sfx('coin'), 120); buzz('big'); });
+  at(0.35, () => { sfx('thud'); buzz('thud'); }); at(0.75, () => { sfx('thud'); buzz('thud'); });
+  at(1.2, () => { sfx('jp'); setTimeout(() => sfx('coin'), 120); buzz('boot'); });
   at(1.25, () => { const c = $('iCount'), t0 = performance.now(), dur = 1100 * k;
     const f = now => { if (!c.isConnected) return; const e = Math.min(1, (now - t0) / dur); c.textContent = fmt(Math.floor(MAX_J * e ** 4)) + 'J'; if (e < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
   let gone = false; const out = () => { if (gone) return; gone = true; ts.forEach(clearTimeout); l.classList.add('out'); setTimeout(() => l.remove(), 350); save(); };
@@ -274,13 +274,13 @@ function miniGo() {
   if (mini.k === 'tower' && mini.tw && mini.tw.ph === 'swing') { twDrop(); miniUi(); return; }
   if (mini.k === 'ufo' ? mini.ph !== 'move' : mini.tw && mini.tw.ph !== 'end') return;
   if (!miniPay()) return; mini.msg = ''; save(); hud();
-  if (mini.k === 'ufo') { mini.ph = 'down'; sfx('call'); buzz('tap'); }
+  if (mini.k === 'ufo') { mini.ph = 'down'; sfx('call'); buzz('soft'); }
   else { mini.tw = {stack: [{x: 150, w: TW_W}], cur: {x: 40, w: TW_W, dir: 1}, ph: 'swing', n: 0, perf: 0, combo: 0, cam: 0, bits: [], t: 0}; sfx('call'); }
   miniUi();
 }
 function miniWin(v, name, big) {
   v = Math.max(1, Math.floor(v)); S.money += v; spill(v, 0, S.pick); gainPop(v, true); mini.msg = `${name} +${fmt(v)}J`;
-  mini.fx.push({t: 0, v, big}); sfx('win'); setTimeout(() => sfx('coin'), 200); buzz(big ? 'big' : 'win');
+  mini.fx.push({t: 0, v, big}); sfx('win'); setTimeout(() => sfx('coin'), 200); buzz(big ? 'jackpot' : 'win');
   if (big) { banner(name + '！', 'big'); sfx('fever'); } save(); hud();
 }
 function miniStep(dt) {
@@ -299,7 +299,7 @@ function miniStep(dt) {
         if (m.res !== 'miss') { m.held = o; m.pile.splice(m.pile.indexOf(o), 1); m.slipY = 120 + Math.random() * 140; } }
       m.ph = 'up'; sfx(m.res === 'miss' ? 'aiko' : 'tap'); }
   } else if (m.ph === 'up') { m.y -= 130 * dt;
-    if (m.held) { m.held.x = m.x; m.held.y = m.y + 22; if (m.res === 'slip' && m.y < m.slipY) { const o = m.held; m.held = null; m.fall = o; o.vy = 0; m.msg = 'あっ…！'; sfx('lose'); buzz('tap'); } }
+    if (m.held) { m.held.x = m.x; m.held.y = m.y + 22; if (m.res === 'slip' && m.y < m.slipY) { const o = m.held; m.held = null; m.fall = o; o.vy = 0; m.msg = 'あっ…！'; sfx('lose'); buzz('warn'); } }
     if (m.y <= 46) { m.y = 46; m.ph = m.held ? 'carry' : 'back'; if (!m.held && m.res === 'miss') m.msg = 'おしい！'; }
   } else if (m.ph === 'carry') { m.x -= 120 * dt; m.held.x = m.x; m.held.y = m.y + 22; if (m.x <= 38) { m.x = 38; m.ph = 'drop'; m.t = 0; m.open = 1; m.fall2 = m.held; m.held = null; m.fall2.vy = 0; } }
   else if (m.ph === 'drop') { const o = m.fall2; o.vy += 900 * dt; o.y += o.vy * dt;
@@ -313,10 +313,10 @@ const twSpeed = n => 110 + n * 11;
 const twPay = (n, perf) => Math.floor(6 * n + 0.6 * n * n + 10 * perf);
 function twDrop() {
   const t = mini.tw, top = t.stack[t.stack.length - 1], c = t.cur, dx = c.x - top.x;
-  if (Math.abs(dx) <= 4) { c.x = top.x; t.perf++; t.combo++; sfx(t.combo >= 3 ? 'rup' : 'coin'); buzz('win'); if (t.combo >= 3) c.w = Math.min(TW_W, c.w + 6); t.flash = 0.3; }
+  if (Math.abs(dx) <= 4) { c.x = top.x; t.perf++; t.combo++; sfx(t.combo >= 3 ? 'rup' : 'coin'); buzz(t.combo >= 3 ? 'rup' : 'ok'); if (t.combo >= 3) c.w = Math.min(TW_W, c.w + 6); t.flash = 0.3; }
   else { const l = Math.max(c.x - c.w / 2, top.x - top.w / 2), r = Math.min(c.x + c.w / 2, top.x + top.w / 2), ov = r - l; t.combo = 0;
-    if (ov <= 2) { t.bits.push({x: c.x, w: c.w, y: t.stack.length, vy: 0, dy: 0, r: 0}); t.ph = 'fall'; t.t = 0; sfx('lose'); buzz('tap'); return; }
-    const cutX = dx > 0 ? r + (c.w - ov) / 2 : l - (c.w - ov) / 2; t.bits.push({x: cutX, w: c.w - ov, y: t.stack.length, vy: 0, dy: 0, r: 0}); c.x = (l + r) / 2; c.w = ov; sfx('tap'); buzz('tap'); }
+    if (ov <= 2) { t.bits.push({x: c.x, w: c.w, y: t.stack.length, vy: 0, dy: 0, r: 0}); t.ph = 'fall'; t.t = 0; sfx('lose'); buzz('fail'); return; }
+    const cutX = dx > 0 ? r + (c.w - ov) / 2 : l - (c.w - ov) / 2; t.bits.push({x: cutX, w: c.w - ov, y: t.stack.length, vy: 0, dy: 0, r: 0}); c.x = (l + r) / 2; c.w = ov; sfx('tap'); buzz('soft'); }
   t.stack.push({x: c.x, w: c.w}); t.n++;
   if (t.n >= TW_MAX) { t.ph = 'fall'; t.t = 0; t.top = true; return; }
   t.cur = {x: t.n % 2 ? 260 : 40, w: c.w, dir: t.n % 2 ? -1 : 1};
@@ -816,9 +816,20 @@ function gainPop(n, solo) {
 // ================= 振動 =================
 // Android などは navigator.vibrate。iPhone のブラウザは振動を出せないので、iOS 18 以降のスイッチの手ごたえで代用する
 let buzzT = 0;
-function buzz(kind = 'tap') {
-  if (!S.vib) return; const now = performance.now(); if (now - buzzT < 90) return; buzzT = now;
-  const pat = {tap: 12, win: [18, 40, 18], big: [30, 50, 30, 50, 40], coin: 10}[kind] || 12;
+// 振動：iPhone アプリでは本物の触覚（GameView.swift の HapticBridge）、それ以外は navigator.vibrate か iOS Safari の裏ワザ
+// 種類ごとに手ざわりを変える。掛け声（c0〜cP）は声と同じテンポで打つ
+const HAP_WEB = {tap: 10, sel: 6, coin: 8, soft: 14, win: [18, 40, 18], lose: [10, 60, 8], aiko: [8, 50, 8], crit: [30, 40, 40], big: [30, 50, 30, 50, 40],
+  c0: 6, cJ: 9, cK: 12, cP: 24, cA: [8, 40, 8], kiai: 14, buy: [14, 40, 20], unlock: [20, 40, 20, 40, 50], merge: [10, 30, 14, 30, 20], transform: [20, 30, 30, 30, 60],
+  chest: [20, 40, 50], tick: 8, rup: [14, 30, 24], fever: [30, 40, 30, 40, 30], heart: [16, 120, 24], geki: [24, 90, 36], jackpot: [40, 40, 40, 40, 80, 40, 120],
+  hit: 26, hurt: [30, 40, 10], ko: [50, 60, 80], clear: [20, 40, 20, 40, 60], fanfare: [20, 40, 20, 40, 20, 40, 80], rebirth: [40, 60, 40, 60, 120], thud: 22, boot: [30, 40, 60],
+  ok: [12, 40, 20], warn: [20, 60, 20], fail: [30, 50, 30], poke: 14, grab: 8};
+const HAP_FREE = new Set(['c0', 'cJ', 'cK', 'cP', 'cA', 'big', 'crit', 'jackpot', 'transform', 'chest', 'fever', 'unlock', 'merge', 'ko', 'clear', 'fanfare', 'rebirth', 'boot', 'geki', 'heart']);
+function buzz(kind = 'tap', v) {
+  if (!S.vib) return; const now = performance.now();
+  if (!HAP_FREE.has(kind)) { if (now - buzzT < 90) return; buzzT = now; }
+  const nat = globalThis.webkit?.messageHandlers?.haptic;
+  if (nat) { try { nat.postMessage(v == null ? {k: kind} : {k: kind, v}); } catch (e) {} return; }
+  const pat = HAP_WEB[kind] ?? 12;
   if (navigator.vibrate) { try { navigator.vibrate(pat); } catch (e) {} return; }
   const l = $('hapL'); if (!l) return; const n = Array.isArray(pat) ? Math.ceil(pat.length / 2) : 1;
   for (let i = 0; i < n; i++) setTimeout(() => l.click(), i * 90);
@@ -910,7 +921,7 @@ function trioRow() {
 function trioBuy(b) {
   if (b === 't') { S.trioOn = S.trioOn === false; save(); trioVis(); sfx('tap'); renderShop(); return; }
   const free = allClear() || devOn; if (!free) { if (have() < TRIO_P) return; S.money -= TRIO_P; spend(TRIO_P); }
-  S.trio = 1; S.trioOn = true; save(); sfx('buy'); buzz('big'); renderShop(); hud();
+  S.trio = 1; S.trioOn = true; save(); sfx('buy'); buzz('unlock'); renderShop(); hud();
   Promise.resolve(ensurePon()).then(() => { trioVis(); banner('3人じゃんけん！', 'big'); ann('pon', 'よろしくね！'); ann('jan', 'にぎやかになるぞ！'); });
 }
 function starRow() {
@@ -927,7 +938,7 @@ function rebirth() {
   S.money = 0; S.runMax = 0; S.mult = 1; S.streak = 0; S.open = 10; S.up = {hero: S.up.hero || 0};
   shown = 0; $('money').textContent = '0'; maxHit = maxShown = false;
   rebuildQuiet(); checkBig(); save(); sheet(null); hud();
-  stamp('win', '転生！', `★${S.star}・×${Math.round(starMul() * 100) / 100}`); ann('jan', '生まれ変わったー！'); ann('mane', 'また一緒にがんばろうね'); rainFx(1e15); burst(0, 18, 1e15); sfx('win'); buzz('big');
+  stamp('win', '転生！', `★${S.star}・×${Math.round(starMul() * 100) / 100}`); ann('jan', '生まれ変わったー！'); ann('mane', 'また一緒にがんばろうね'); rainFx(1e15); burst(0, 18, 1e15); sfx('win'); buzz('rebirth');
   for (const k in chars) poseStart(k, true);
   if (typeof achCheck === 'function') achCheck();
 }
@@ -980,7 +991,7 @@ const kiaiRate = () => Math.min(0.15, kiai * 0.025);
 function kiaiTap(k) {
   if (!kiaiOpen || k !== S.pick) return false;
   kiai++; const e = $('kiai'); e.textContent = '気合' + '！'.repeat(Math.min(5, 1 + (kiai / 2 | 0))); e.style.setProperty('--kz', 1 + Math.min(0.8, kiai * 0.08)); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go');
-  sfx('tap'); buzz('tap'); if (kiai === 6) poseStart(k, true); return true;
+  sfx('tap'); buzz('kiai', Math.min(1, 0.35 + kiai * 0.1)); if (kiai === 6) poseStart(k, true); return true;
 }
 function round() {
   const KS = trioOn() ? ['jan', 'mane', 'pon'] : ['jan', 'mane'], both = KS.map(x => chars[x]), k = rk(), sm = slowMul(), skip = Math.min(5, Math.floor(lv('call') / 20)), kc = k * 0.997 ** lv('call');
@@ -989,14 +1000,14 @@ function round() {
   const rCh = chanceRoll(), gekiWin = rCh === 'geki' && Math.random() < 0.6; kiai = 0; kiaiOpen = true; kiaiHit = false;
   const at = (s, fn) => { steps.push({s, fn}); steps.sort((a, b) => a.s - b.s); };
   if (skip === 0) {
-    at(0, () => { say('最初は'); sfx('call'); both.forEach(c => { setHand(c, 'rock'); play(c, 'saisho', 0.15); }); });
-    at(0.45 * kc, () => { say('グー'); sfx('call'); }); t = 0.9 * kc;
+    at(0, () => { say('最初は'); sfx('call'); buzz('c0'); both.forEach(c => { setHand(c, 'rock'); play(c, 'saisho', 0.15); }); });
+    at(0.45 * kc, () => { say('グー'); sfx('call'); buzz('c0'); }); t = 0.9 * kc;
   } else if (skip === 1) {
-    at(0, () => { say('グー'); sfx('call'); both.forEach(c => { setHand(c, 'rock'); play(c, 'saisho', 0.15, 0.45); }); }); t = 0.45 * kc;
+    at(0, () => { say('グー'); sfx('call'); buzz('c0'); both.forEach(c => { setHand(c, 'rock'); play(c, 'saisho', 0.15, 0.45); }); }); t = 0.45 * kc;
   } else at(0, () => both.forEach(c => setHand(c, 'rock')));
   // 掛け声は5段階で短くなり、最後は「ショ」の一声だけになる
-  if (skip <= 2) { at(t, () => { say('ジャン'); sfx('call'); both.forEach(c => play(c, 'jan', skip === 2 ? 0.12 : 0.06)); }); t += 0.4 * kc; }
-  if (skip <= 3) { at(t, () => { say('ケン'); sfx('call'); both.forEach(c => play(c, 'ken', skip === 3 ? 0.12 : 0.08)); }); t += 0.4 * kc; }
+  if (skip <= 2) { at(t, () => { say('ジャン'); sfx('call'); buzz('cJ'); both.forEach(c => play(c, 'jan', skip === 2 ? 0.12 : 0.06)); }); t += 0.4 * kc; }
+  if (skip <= 3) { at(t, () => { say('ケン'); sfx('call'); buzz('cK'); both.forEach(c => play(c, 'ken', skip === 3 ? 0.12 : 0.08)); }); t += 0.4 * kc; }
   else { at(0, () => both.forEach(c => play(c, 'ken', 0.1))); t = (skip === 5 ? 0.18 : 0.3) * kc; }
   if (rCh) { at(t, () => chanceFx(rCh)); t += (rCh === 'geki' ? 0.75 : 0.5) * k; }
   let myPick = null;
@@ -1011,7 +1022,7 @@ function round() {
       if (myPick) H[myPick] = S.tend === 'bal' ? HANDS[Math.random() * 3 | 0] : Math.random() < Math.min(0.95, uv('tendRate') + (eqOn('glass') ? 0.1 : 0)) ? S.tend : HANDS.filter(h => h !== S.tend)[Math.random() * 2 | 0];
       // 勝ちっぱなしチケット中は、選んだ方の手に負ける手を相手が出す（3人のときは、もう1人は同じ手のこともある）
       if (myPick && (winT > 0 || (first && (gekiWin || kiaiHit)))) { const lo = {rock: 'scissors', scissors: 'paper', paper: 'rock'}[H[myPick]]; KS.forEach((x, i) => { if (x !== myPick) H[x] = KS.length > 2 && i === 2 && Math.random() < 0.5 ? H[myPick] : lo; }); }
-      say(word); sfx('pon'); for (const x of KS) setHand(chars[x], H[x]); both.forEach(c => play(c, 'pon', 0.05)); cards(H);
+      say(word); sfx('pon'); buzz('cP', KS.length > 2 ? 1 : 0.85); for (const x of KS) setHand(chars[x], H[x]); both.forEach(c => play(c, 'pon', 0.05)); cards(H);
     });
     at(s + 0.35 * k, () => settle(s + 0.35 * k, H));
   };
@@ -1021,8 +1032,8 @@ function round() {
     const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * pk('fight', 1) * (eqOn('koban') ? 2 : 1) * (tie ? uv('aikoFight') : 1) * incMul() * sm) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
     if (myPick && Math.random() < uv('rain') + pk('rain', 0)) { const r = uv('prize') * 10; S.money += r; spill(r, 0, myPick); gainPop(r, true); rainFx(r); toast(TIERS[fxTier(r / 10)].name + 'の雨！ +' + fmt(r) + 'J'); }
     if (tie) {
-      aiko++; hud(true); sfx('aiko'); gainPop(fight); if (myPick) dly('aiko'); if (aiko >= 2 && Math.random() < 0.35) talk(Math.random() < 0.5 ? 'jan' : 'mane', 'aiko');
-      at(s + 0.15 * k, () => { say('あいこで'); both.forEach(c => play(c, 'ken')); cards(); });
+      aiko++; hud(true); sfx('aiko'); setTimeout(() => buzz('aiko'), 120); gainPop(fight); if (myPick) dly('aiko'); if (aiko >= 2 && Math.random() < 0.35) talk(Math.random() < 0.5 ? 'jan' : 'mane', 'aiko');
+      at(s + 0.15 * k, () => { say('あいこで'); buzz('cA'); both.forEach(c => play(c, 'ken')); cards(); });
       throwAt(s + 0.55 * k, 'しょ'); return;
     }
     // 出た手が2種類のときだけ決着。3人で1人だけ勝つと「ひとり勝ち」で賞金3倍
@@ -1043,13 +1054,13 @@ function round() {
       S.mult = Math.min(capTotal(), Math.round((S.mult + (uv('growth') + pk('growth', 0)) * (eqOn('band') ? 1.5 : 1)) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
       const sub = [solo > 1 ? 'ひとり勝ち×3' : '', fm > 1 ? `フィーバー×${fm}` : '', S.star ? `★×${Math.round(starMul() * 100) / 100}` : '', boostMul() > 1 ? 'ブースト×2' : '', S.x2Paid ? 'ずっと×2' : '', packLeft() > 0 ? 'パック×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : '', eqM > 1 ? `装備×${eqM}` : '', kiaiHit ? '気合！' : ''].filter(Boolean).join('・');
-      say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : solo > 1 ? 'ひとり勝ち！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
+      say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : solo > 1 ? 'ひとり勝ち！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(jpHit ? 'jackpot' : crit ? 'crit' : ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
       dly('win'); if (solo > 1) stc('solo'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
     } else {
       burst(spots[win].x, 6, fight);
       const had = S.streak; S.streak = 0; S.mult = Math.max(1, Math.round((1 + (S.mult - 1) * Math.min(0.95, Math.max(eqOn('charm') ? 0.5 : 0, uv('keep') + pk('keep', 0)))) * 10) / 10);
       const ins = Math.floor(uv('prize') * (uv('insure') + pk('insure', 0))); if (ins) { S.money += ins; spill(ins, 0, myPick); }
-      say(''); stamp('lose', 'はずれ', had >= 2 ? `${had}連勝でストップ` : ''); gainPop(fight + ins); sfx('lose');
+      say(''); stamp('lose', 'はずれ', had >= 2 ? `${had}連勝でストップ` : ''); gainPop(fight + ins); sfx('lose'); if (myPick) setTimeout(() => buzz('lose'), 120);
     }
     chanceOff(); talkRound(win, lose, myPick, critHit, jpHit);
     if (myPick) { S.rounds++; const w = myPick === win; addXp((1 + (w ? 1 + Math.floor(S.streak / 5) : 0)) * (fevLv() ? 2 : 1)); dly('round'); fevApply(); }
@@ -1108,7 +1119,7 @@ function eqToggle(k) {
   S.eq.on = S.eq.on.filter(x => EQ.some(y => y.k === x && eqOwn(y)));
   if (S.eq.on.includes(k)) S.eq.on = S.eq.on.filter(x => x !== k);
   else { if (S.eq.on.length >= EQ_SLOTS) return; S.eq.on.push(k); poseStart(S.pick || 'jan', true); }
-  sfx('tap'); buzz('tap'); save(); renderShop();
+  sfx('tap'); buzz('ok'); save(); renderShop();
 }
 function renderUra() {
   const h = have(), UT = [['mono', 'もの'], ['te', '手'], ['taka', 'お宝'], ['asobi', 'あそび']];
@@ -1139,8 +1150,8 @@ function renderUra() {
 }
 function useTix(k) {
   if (!(S.tix[k] > 0)) return; S.tix[k]--;
-  if (k === 'win') { winT = 10; toast('10秒間、勝ちっぱなし！'); sfx('win'); buzz('big'); }
-  else { const g = S.money; if (g > 0) { S.money += g; spill(g, 0, S.pick); gainPop(g, true); rainFx(g * 10); burst(spots[S.pick].x, 18, g); } stamp('win', '倍！', '+' + fmt(g) + 'J'); sfx('win'); buzz('big'); setTimeout(() => sfx('coin'), 250); }
+  if (k === 'win') { winT = 10; toast('10秒間、勝ちっぱなし！'); sfx('win'); buzz('fever'); }
+  else { const g = S.money; if (g > 0) { S.money += g; spill(g, 0, S.pick); gainPop(g, true); rainFx(g * 10); burst(spots[S.pick].x, 18, g); } stamp('win', '倍！', '+' + fmt(g) + 'J'); sfx('win'); buzz('jackpot'); setTimeout(() => sfx('coin'), 250); }
   save(); hud(); renderShop();
 }
 $('tabEq').addEventListener('click', () => { if (!eqOpen()) { sfx('tap'); toast('まだ開いていません'); return; } if (shopTab === 'eq') return; shopTab = 'eq'; if (S.eqNew) { S.eqNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
@@ -1152,7 +1163,7 @@ $('shopList').addEventListener('click', e => {
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.tg) { const k = b.dataset.tg; if (k === 'skip') S.skipOff = !S.skipOff; else S.slowOff = !S.slowOff; sfx('tap'); save(); renderShop(); return; }
   if (b.dataset.play) { sheet(null); miniOpen(b.dataset.play); return; }
-  if (b.dataset.tkf) { const it = takaBuy(b.dataset.tkf); if (!it) return; sfx('buy'); buzz('win'); save(); renderShop(); hud();
+  if (b.dataset.tkf) { const it = takaBuy(b.dataset.tkf); if (!it) return; sfx('buy'); buzz('buy'); save(); renderShop(); hud();
     if (it.st) { banner(it.name + '！', 'big'); sfx('fever'); }
     $('shopList').querySelector(`.row[data-tkr="${b.dataset.tkf}"]`)?.classList.add('flash'); return; }
   if (b.dataset.star) { rebirth(); return; }
@@ -1160,7 +1171,7 @@ $('shopList').addEventListener('click', e => {
   if (b.dataset.use) { useTix(b.dataset.use); return; }
   if (b.dataset.hu) { S.hs.use = b.dataset.hu; sfx('tap'); save(); renderShop(); return; }
   if (b.dataset.hk) { const it = HSTY.find(x => x.k === b.dataset.hk); if (!it || S.hs.own[it.k] || have() < it.p || hsLock(it)) return;
-    S.money -= it.p; S.hs.own[it.k] = 1; S.hs.use = it.k; spend(it.p); sfx('buy'); buzz('win'); save(); renderShop(); hud();
+    S.money -= it.p; S.hs.own[it.k] = 1; S.hs.use = it.k; spend(it.p); sfx('buy'); buzz('buy'); save(); renderShop(); hud();
     if (it.sec) { banner(it.name + '！', 'big'); sfx('fever'); shake(0.06, 0.2); }
     $('shopList').querySelector(`.row[data-hs="${it.k}"]`)?.classList.add('flash'); return; }
   if (b.dataset.auto) { S.autoOff = !S.autoOff; autoT = 0; sfx('tap'); save(); renderShop(); toast(S.autoOff ? '自動購入を止めました' : '自動購入を動かしました'); return; }
@@ -1182,7 +1193,7 @@ $('shopList').addEventListener('click', e => {
   const u = U(b.dataset.k), l = lv(u.k), p = u.price(l); if (have() < p || l >= capLv(u) || (u.k === 'hero' && !l && heroLeft())) return;
   S.money -= p; S.up[u.k] = l + 1; spend(p); sfx('buy'); dly('buy'); save(); renderShop(); hud();
   const row = $('shopList').querySelector(`.row[data-k="${u.k}"]`); row.classList.add('flash');
-  if (u.k === 'hero' && !l) { questTab(); questT = 0; ann('jan', 'クエストに行けるぞ！'); ann('mane', '勇者さんが稼いでくれるって'); sfx('win'); buzz('big'); }
+  if (u.k === 'hero' && !l) { questTab(); questT = 0; ann('jan', 'クエストに行けるぞ！'); ann('mane', '勇者さんが稼いでくれるって'); sfx('win'); buzz('unlock'); }
 });
 // 自動購入：決まった間隔で、使ってよい額（所持金×割合）の中で買う。強化はいちばん安い物から。段が上がると鍵と裏ショップの拡張も1つずつ
 function autoPick(budget, kind) {
@@ -1236,7 +1247,7 @@ function sheet(id) {
   if (id) { $(id).classList.add('on'); if (id === 'shop') { renderShop(); if (S.tut === 3) { S.tut = 4; coach(null); save(); } } }
 }
 $('shopBtn').addEventListener('click', () => { sfx('tap'); sheet('shop'); });
-$('adBoost').addEventListener('click', () => { if (boostLeft() > 0 || adBusy) return; sfx('tap'); adReward('boost').then(ok => { if (!ok) return; S.boostEnd = Date.now() + BOOST_SEC * 1000; save(); boostUi(); stamp('win', 'ブースト', '5分間 ×2'); sfx('win'); buzz('win'); }); });
+$('adBoost').addEventListener('click', () => { if (boostLeft() > 0 || adBusy) return; sfx('tap'); adReward('boost').then(ok => { if (!ok) return; S.boostEnd = Date.now() + BOOST_SEC * 1000; save(); boostUi(); stamp('win', 'ブースト', '5分間 ×2'); sfx('win'); buzz('fanfare'); }); });
 $('camReset').addEventListener('click', () => { sfx('tap'); camBack = {k: 0, p0: camera.position.clone(), t0: controls.target.clone()}; $('camReset').hidden = true; });
 $('setBtn').addEventListener('click', () => { sfx('tap'); renderSettings(); sheet('settings'); });
 $('questBtn').addEventListener('click', () => { sfx('tap'); if (!questOpen()) { toast('まだ開いていません'); return; } sheet(null); Q.show(); });
@@ -1328,9 +1339,9 @@ globalThis.__noAdsPaid = () => { if (!S.noAdsPaid) toast('ずっと広告なし�
 // 買えた・復元できた（kind は x2 か pack。at は買った時刻のミリ秒。パックの24時間は買った時から数える）
 globalThis.__iapPaid = (kind, at) => {
   if (kind === 'noads') return globalThis.__noAdsPaid();
-  if (kind === 'x2') { const fresh = !S.x2Paid; S.x2Paid = true; if (fresh) { stamp('win', 'ずっと2倍！', '稼ぎがいつでも×2'); ann('jan', 'ずっと2倍だー！'); ann('mane', 'ありがとう、大事にするね'); sfx('win'); buzz('big'); rainFx(perRound() * 50); } }
+  if (kind === 'x2') { const fresh = !S.x2Paid; S.x2Paid = true; if (fresh) { stamp('win', 'ずっと2倍！', '稼ぎがいつでも×2'); ann('jan', 'ずっと2倍だー！'); ann('mane', 'ありがとう、大事にするね'); sfx('win'); buzz('fanfare'); rainFx(perRound() * 50); } }
   else if (kind === 'pack') { const fresh = !S.packPaid, t = Number(at) > 0 ? Number(at) : Date.now(); S.packPaid = true; S.packUntil = Math.max(S.packUntil || 0, Math.min(Date.now(), t) + PACK_MS); packGift();
-    if (fresh) { stamp('win', '最初のパック！', packLeft() > 0 ? '24時間×2・招き猫' : '招き猫'); ann('mane', '招き猫が来たよ！'); sfx('win'); buzz('big'); rainFx(perRound() * 50); } }
+    if (fresh) { stamp('win', '最初のパック！', packLeft() > 0 ? '24時間×2・招き猫' : '招き猫'); ann('mane', '招き猫が来たよ！'); sfx('win'); buzz('fanfare'); rainFx(perRound() * 50); } }
   else return; save(); adSetUi(); hud(); if (openSheet === 'shop') renderShop();
 };
 globalThis.__iapPrice = (kind, p) => { if (typeof p !== 'string' || p.length >= 20) return; if (kind === 'noads') noAdsPrice = p; else if (kind in iapPrice) iapPrice[kind] = p; else return; adSetUi(); if (openSheet === 'shop') renderShop(); };
@@ -1342,7 +1353,7 @@ globalThis.__iapNone = () => toast('復元できる購入はありません');
 globalThis.webkit?.messageHandlers?.iap?.postMessage({kind: 'check'}); // 起動時：値段と、買ってあるかをアプリにたずねる
 $('pipBtn').addEventListener('click', () => { S.pip = !S.pip; save(); renderSettings(); Q.pipState(); sfx('tap'); });
 $('soundBtn').addEventListener('click', () => { S.sound = !S.sound; save(); renderSettings(); sfx('tap'); });
-$('vibBtn').addEventListener('click', () => { S.vib = !S.vib; save(); renderSettings(); sfx('tap'); buzz('win'); });
+$('vibBtn').addEventListener('click', () => { S.vib = !S.vib; save(); renderSettings(); sfx('tap'); buzz('ok'); });
 $('tutBtn').addEventListener('click', () => { S.tut = 0; save(); sheet(null); startTutorial(); });
 $('wipeBtn').addEventListener('click', () => {
   if (!wipeArm) { wipeArm = true; $('wipeBtn').classList.add('arm'); $('wipeState').textContent = 'もう一度押すと消えます'; return; }
@@ -1430,7 +1441,7 @@ function welcomeBack() {
   const tick = () => { const k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1; big.textContent = '+' + fmt(all * (1 - (1 - k) ** 3)) + 'J'; if (k < 1 && $('modal').classList.contains('on')) requestAnimationFrame(tick); };
   tick();
   const take = (x2, after) => {
-    $('modal').classList.remove('on'); unlockAudio(); const g = (S.pend || 0) * x2; S.pend = 0; if (!g) return after && after(); buzz('big');
+    $('modal').classList.remove('on'); unlockAudio(); const g = (S.pend || 0) * x2; S.pend = 0; if (!g) return after && after(); buzz('jackpot');
     S.money += g; spill(g, 0, S.pick); gainPop(g, true); burst(spots[S.pick].x, 18, g); sfx('win'); setTimeout(() => sfx('coin'), 250); save(); hud();
     if (x2 > 1) stamp('win', '2倍！', '+' + fmt(g) + 'J');
     after && after();
@@ -1533,14 +1544,14 @@ function startGather(k) {
   const g = [];
   for (const p of pile) { if (p.state === 'gone') continue; if (p.state === 'wait') { scene.remove(p.o); p.dead = true; continue; } p.state = 'gath'; p.start = p.o.position.clone(); p.delay = Math.random() * 0.5; g.push(p); }
   const m = bigPos(k).clone(); m.y += 0.9; hmap.fill(0);
-  gather = {g, m, t: 0, k}; sfx('merge'); buzz('tap');
+  gather = {g, m, t: 0, k}; sfx('merge'); buzz('merge');
 }
 function finishGather(quiet) {
   const {k} = gather; gather = null;
   rebuild(); renderBigs(k); topTier();
   if (quiet) return;
   const n = bigCount(S.money, k);
-  burst(bigPos(k).x / 0.45 * 0.5, 16, S.money); stamp('win', BIG[k].name + '！', n > 1 ? '×' + n : ''); sfx('win'); buzz('big'); setTimeout(() => sfx('coin'), 250);
+  burst(bigPos(k).x / 0.45 * 0.5, 16, S.money); stamp('win', BIG[k].name + '！', n > 1 ? '×' + n : ''); sfx('win'); buzz('transform'); setTimeout(() => sfx('coin'), 250);
 }
 
 // ================= デザイン（見た目だけ。強さは変わらない） =================
@@ -1645,9 +1656,9 @@ const designOpen = () => devOn || S.dz.open;
 let dzTab = null, maxHit = S.money >= MAX_J, maxShown = maxHit;
 function designTab() { const b = $('designBtn'), o = designOpen(); b.classList.toggle('lock', !o); b.querySelector('span').textContent = o ? 'デザイン' : '？？？'; b.setAttribute('aria-label', o ? 'デザイン' : 'まだ開いていません'); }
 // 初めて札束（10万J）に届いたら開く
-function checkDesignOpen() { if (S.dz.open || S.money < 1e5) return; S.dz.open = true; designTab(); save(); ann('jan', 'デザインが開いたぞ！'); ann('mane', 'おしゃれしようよ'); sfx('win'); buzz('win'); }
+function checkDesignOpen() { if (S.dz.open || S.money < 1e5) return; S.dz.open = true; designTab(); save(); ann('jan', 'デザインが開いたぞ！'); ann('mane', 'おしゃれしようよ'); sfx('win'); buzz('unlock'); }
 // 9999垓に届いた
-function hitMax() { maxHit = true; maxShown = false; setTimeout(() => { stamp('win', '9999垓！', 'MAX'); rainFx(1e13); burst(0, 18, 1e12); sfx('win'); buzz('big'); setTimeout(() => sfx('coin'), 250); }, 400); }
+function hitMax() { maxHit = true; maxShown = false; setTimeout(() => { stamp('win', '9999垓！', 'MAX'); rainFx(1e13); burst(0, 18, 1e12); sfx('win'); buzz('jackpot'); setTimeout(() => sfx('coin'), 250); }, 400); }
 
 // 置物を置く場所（舞台のふち）。a は奥を0とした角度
 const ORN_A = [-1.4, 1.4, -1.92, 1.92, -2.4, 2.4, 2.85];
@@ -1878,7 +1889,7 @@ const POSE = {
   vibrate: {d: 0.9, f: (t, o) => { const a = 0.05 * (1 - t); o.x = (Math.random() - 0.5) * a; o.z = (Math.random() - 0.5) * a; o.y = Math.abs(Math.sin(t * Math.PI * 8)) * 0.06; }},
   grow:    {d: 1.1, f: (t, o) => { o.s = 1 + Math.sin(Math.min(1, t * 1.1) * Math.PI) * 0.35; }},
   moon:    {d: 1.2, f: (t, o) => { o.z = -Math.sin(t * Math.PI) * 0.4; o.rz = Math.sin(t * Math.PI * 8) * 0.06; }},
-  stomp:   {d: 1.0, f: (t, o, c, p) => { if (t < 0.55) o.y = Math.sin(t / 0.55 * Math.PI) * 0.7; else { o.sy = 1 - Math.sin((t - 0.55) / 0.45 * Math.PI) * 0.2; if (!p.hit) { p.hit = 1; shake(0.05); buzz('tap'); } } }},
+  stomp:   {d: 1.0, f: (t, o, c, p) => { if (t < 0.55) o.y = Math.sin(t / 0.55 * Math.PI) * 0.7; else { o.sy = 1 - Math.sin((t - 0.55) / 0.45 * Math.PI) * 0.2; if (!p.hit) { p.hit = 1; shake(0.05); buzz('thud'); } } }},
   royal:   {d: 1.6, f: (t, o) => { o.y = Math.sin(t * Math.PI) * 0.35; o.ry = EZ(t) * Math.PI * 2; o.s = 1 + Math.sin(t * Math.PI) * 0.1; }},
   shine:   {d: 1.4, f: (t, o, c, p) => { o.y = Math.sin(t * Math.PI) * 0.4; o.ry = EZ(t) * Math.PI * 4; if (!p.b && t > 0.4) { p.b = 1; burst(spots[c.key].x, 14, 1e15); } }},
   // 負け
@@ -1988,7 +1999,7 @@ function speakNow(who, text) {
 let pokedAt = 0;
 function poke(k) {
   const now = performance.now(); if (now - pokedAt < 1200) return; tapN = now - tapAt < 1600 ? tapN + 1 : 1; tapAt = now;
-  if (tapN >= 5) { tapN = 0; pokedAt = now; speakNow(k, LN(k, 'poke')); poseStart(k, false); buzz('tap'); }
+  if (tapN >= 5) { tapN = 0; pokedAt = now; speakNow(k, LN(k, 'poke')); poseStart(k, false); buzz('poke'); }
   else { speakNow(k, LN(k, 'tap')); if (tapN >= 2) poseStart(k, true); sfx('tap'); }
 }
 function blip(who) {
@@ -2149,7 +2160,7 @@ cv.addEventListener('pointerdown', e => {
     const h = ray.intersectObjects(['jan', 'mane'].map(k => chars[k]?.hit).filter(Boolean), false), f = floorPt(e.clientX, e.clientY);
     let k = h.length ? h[0].object.userData.key : null;
     if (!k && f) { const dj = Math.hypot(f.x - spots.jan.x, f.z - spots.jan.z), dm = Math.hypot(f.x - spots.mane.x, f.z - spots.mane.z); if (Math.min(dj, dm) < 0.6) k = dj < dm ? 'jan' : 'mane'; }
-    if (k && f) { placing.sel = k; placing.grab = {k, ox: spots[k].x - f.x, oz: spots[k].z - f.z}; buzz('tap'); placeRing(); }
+    if (k && f) { placing.sel = k; placing.grab = {k, ox: spots[k].x - f.x, oz: spots[k].z - f.z}; buzz('grab'); placeRing(); }
   } else { placing.grab = null; placing.ang = null; }
 });
 cv.addEventListener('pointermove', e => {
@@ -2178,7 +2189,7 @@ function movePose(k, m) {
     else { p[a] = Math.max(POSE_LIM[a][0], Math.min(POSE_LIM[a][1], Math.round((p[a] + v * 0.1) * 100) / 100)); }
     // 二人が重ならないようにする
     const jx = SPOT0.jan.x + S.dz.pose.jan.dx, mx = SPOT0.mane.x + S.dz.pose.mane.dx;
-    if (mx - jx < 0.55 && Math.abs(S.dz.pose.jan.dz - S.dz.pose.mane.dz) < 0.5 && a === 'dx') { p.dx -= v * 0.1; p.dx = Math.round(p.dx * 100) / 100; buzz('tap'); } }
+    if (mx - jx < 0.55 && Math.abs(S.dz.pose.jan.dz - S.dz.pose.mane.dz) < 0.5 && a === 'dx') { p.dx -= v * 0.1; p.dx = Math.round(p.dx * 100) / 100; buzz('sel'); } }
   applyPose(); sfx('tap'); save(); renderPose();
   clearTimeout(poseT); poseT = setTimeout(() => { if (!gather && !merging) rebuildQuiet(); }, 700);
 }
@@ -2213,7 +2224,7 @@ $('dzList').addEventListener('click', e => {
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
   if (b.dataset.du) { useDz(b.dataset.du); return; }
   const it = DZ[dzTab].find(x => x.k === b.dataset.dk); if (!it || S.dz.own[it.k] || have() < it.p) return;
-  S.money -= it.p; S.dz.own[it.k] = 1; spend(it.p); sfx('buy'); buzz('win');
+  S.money -= it.p; S.dz.own[it.k] = 1; spend(it.p); sfx('buy'); buzz('buy');
   if (dzTab === 'ui') { applyUi(); save(); renderDesign(); } else useDz(it.k); hud(); $('dzList').querySelector(`.row[data-dz="${it.k}"]`)?.classList.add('flash');
 });
 
@@ -2461,7 +2472,7 @@ let evT = 45 + Math.random() * 45, ev = null, evNext = 0;
 function evTap() {
   ev.tapped = 1; const p = new THREE.Vector3(); ev.o.getWorldPosition(p); const n = evBase() * (ev.d.k === 'dino' ? 12 : 4);
   const tier = fxTier(n); for (let i = 0; i < 10; i++) { const a = Math.random() * Math.PI * 2; fxAdd(tier, new THREE.Vector3(p.x, Math.min(p.y + 0.4, 2.5), Math.max(p.z, -1)), new THREE.Vector3(Math.cos(a) * 0.8, 2.4 + Math.random(), Math.sin(a) * 0.4 + 0.4), 1.4); }
-  gift(n, p.x / 0.45); sfx(ev.d.k === 'cat' || ev.d.k === 'roomba' ? 'meow' : 'coin'); buzz('win'); for (const k in chars) face(chars[k], 'happy');
+  gift(n, p.x / 0.45); sfx(ev.d.k === 'cat' || ev.d.k === 'roomba' ? 'meow' : 'coin'); buzz('soft'); for (const k in chars) face(chars[k], 'happy');
 }
 function startEv(k) {
   if (ev) endEv();
@@ -2535,7 +2546,7 @@ function startJp(i) {
   jp = {d, t: 0, sun: sun.color.getHex(), si: sun.intensity, hi: hemi.intensity};
   document.body.style.background = d.bg; hemi.color.setHex(d.hemi[0]); hemi.groundColor.setHex(d.hemi[1]); rim.color.setHex(d.rim);
   const o = $('jp'); o.innerHTML = d.dots ? jpDots(d.dots) : ''; o.className = 'jp on ' + d.k;
-  d.init?.(jp); sfx('jp'); buzz('big'); shake(0.05);
+  d.init?.(jp); sfx('jp'); buzz('jackpot'); shake(0.05);
 }
 function endJp() {
   if (!jp) return; jp.d.end?.(jp);
@@ -2651,7 +2662,7 @@ let fevShown = 0;
 function fevApply(quiet) {
   const l = fevLv(); document.body.dataset.fev = l || '';
   const c = $('fevChip'); c.hidden = !l; if (l) c.textContent = `${FEV[l - 1].name} ×${FEV[l - 1].m}`;
-  if (l > fevShown && !quiet) { banner(FEV[l - 1].name + '!!', 'fev f' + l); setTimeout(() => sfx('fever'), 120); buzz('big'); shake(0.04 + l * 0.03, 0.15); dly('fever'); }
+  if (l > fevShown && !quiet) { banner(FEV[l - 1].name + '!!', 'fev f' + l); setTimeout(() => sfx('fever'), 120); buzz('fever'); shake(0.04 + l * 0.03, 0.15); dly('fever'); }
   fevShown = l;
 }
 // ---- チャンス：次に当てるとフィーバーや10連勝になる回。ときどき「激アツ」（当たりやすく、大当たりも出やすい） ----
@@ -2662,7 +2673,7 @@ function chanceRoll() {
 }
 function chanceFx(kind) {
   document.body.classList.add('chance'); document.body.classList.toggle('geki', kind === 'geki');
-  banner(kind === 'geki' ? '激アツ！' : 'チャンス！', 'ch ' + kind); sfx(kind === 'geki' ? 'geki' : 'heart'); buzz(kind === 'geki' ? 'win' : 'tap');
+  banner(kind === 'geki' ? '激アツ！' : 'チャンス！', 'ch ' + kind); sfx(kind === 'geki' ? 'geki' : 'heart'); buzz(kind === 'geki' ? 'geki' : 'heart');
   if (kind === 'geki') shake(0.03, 0.3);
 }
 function chanceOff() { document.body.classList.remove('chance', 'geki'); }
@@ -2730,7 +2741,7 @@ function chestSync() {
 }
 function chestTap3(obj) {
   const d = drops3.find(q => q.o.userData.hit === obj); if (!d || d.st !== 'idle') return false;
-  d.st = 'shake'; d.t = 0; d.up = d.r < 3 && Math.random() < [0.3, 0.2, 0.12][d.r]; sfx('tick1'); buzz('tap'); unlockAudio(); return true;
+  d.st = 'shake'; d.t = 0; d.up = d.r < 3 && Math.random() < [0.3, 0.2, 0.12][d.r]; sfx('tick1'); buzz('tick'); unlockAudio(); return true;
 }
 function chestFountain(d, amount) {
   const t = fxTier(amount), n = t >= 7 ? 6 : t >= 4 ? 12 : 22, y = d.o.position.y + 0.3;
@@ -2743,7 +2754,7 @@ function chestOpen3(d) {
   if (rw.dz) S.dz.own[rw.dz.k] = 1;
   if (rw.hs) S.hs.own[rw.hs.k] = 1;
   const from = d.x / 0.45; S.money += rw.j; spill(rw.j, from, S.pick); gainPop(rw.j, true); hud(true); save();
-  chestFountain(d, rw.j); sfx('open'); buzz('big'); setTimeout(() => sfx('coin'), 200); if (d.r >= 2) { shake(0.05, 0.12); rainFx(rw.j); }
+  chestFountain(d, rw.j); sfx('open'); buzz('chest', Math.min(1, 0.6 + d.r * 0.15)); setTimeout(() => sfx('coin'), 200); if (d.r >= 2) { shake(0.05, 0.12); rainFx(rw.j); }
   const extra = [rw.tix && `10秒勝ちっぱなし ×${rw.tix}`, rw.dz && 'デザイン：' + rw.dz.name, rw.hs && '出す手：' + rw.hs.name].filter(Boolean);
   if (d.r === 3) banner('虹の宝箱！', 'ms'); if (extra.length) setTimeout(() => toast(extra.join('　')), 500);
   for (const k in chars) face(chars[k], 'happy');
@@ -2760,7 +2771,7 @@ function stepChests(dt) {
       d.o.position.set(d.x, d.y + Math.abs(Math.sin(d.t * 2)) * 0.03, d.z); d.o.rotation.set(0, d.yaw + Math.sin(d.t * 0.8) * 0.15, w); u.lid.rotation.x = w ? -0.15 : 0;
       u.beamM.opacity = 0.16 + 0.1 * Math.sin(d.t * 3); u.beam.rotation.y += dt; }
     else if (d.st === 'shake') { const k = Math.min(1, d.t / 0.45); d.o.rotation.z = Math.sin(d.t * 55) * 0.12 * (1 - k * 0.5); d.o.position.y = d.y + Math.sin(k * Math.PI) * 0.12; d.o.scale.setScalar(1.35 * (1 + Math.sin(k * Math.PI) * 0.12));
-      if (d.up && d.t > 0.26) { d.up = false; chestColor(d, d.r + 1); sfx('rup'); buzz('win'); u.beamM.opacity = 0.6; }
+      if (d.up && d.t > 0.26) { d.up = false; chestColor(d, d.r + 1); sfx('rup'); buzz('rup'); u.beamM.opacity = 0.6; }
       if (d.t >= 0.45) { d.o.rotation.z = 0; d.o.position.y = d.y; chestOpen3(d); } }
     else if (d.st === 'open') { const k = Math.min(1, d.t / 0.3); u.lid.rotation.x = -1.95 * (1 - (1 - k) ** 3); u.beamM.opacity = 0.5 * (1 - Math.min(1, d.t / 1.4)); u.lock.visible = false;
       d.o.scale.setScalar(1.35 * (1 + Math.max(0, 0.15 - d.t) )); if (d.t > 1.3) { d.st = 'gone'; d.t = 0; } }
@@ -2817,7 +2828,7 @@ $('msList').addEventListener('click', e => {
   const b = e.target.closest('button[data-mi]'); if (!b || b.disabled) return; const i = b.dataset.mi;
   if (i === 'all') { if (S.dly.all || !S.dly.list.every(m => m.got)) return; S.dly.all = true; chestAdd(2); }
   else { const m = S.dly.list[+i]; if (!m || m.got || m.n < m.g) return; m.got = true; chestAdd(1); stc('ms'); }
-  sfx('buy'); buzz('win'); save(); msBadge(); sheet(null); pumpT = -0.35;
+  sfx('buy'); buzz('ok'); save(); msBadge(); sheet(null); pumpT = -0.35;
 });
 function msTab() { const b = $('missionBtn'), o = msOpen(); b.classList.toggle('lock', !o); b.setAttribute('aria-label', o ? 'ミッション' : 'ミッション（まだ開いていません）'); msBadge(); }
 $('missionBtn').addEventListener('click', () => { sfx('tap'); if (!msOpen()) { toast('ミッションはまだ開いていません'); return; } msRender(); sheet('missions'); });
@@ -2875,7 +2886,7 @@ function renderAch() {
 function achCheck() { msBadge(); }
 function achClaim(i) {
   const a = ACH[i]; if (!a || !achShow(a)) return; const got = achGot(a); if (achLv(a) <= got) return;
-  S.ach[a.k] = got + 1; chestAdd([1, 1, 2, 3][got]); sfx('buy'); buzz('win');
+  S.ach[a.k] = got + 1; chestAdd([1, 1, 2, 3][got]); sfx('buy'); buzz('fanfare');
   const st = achStars(), t = TITLES.find(t => t[0] === st); if (t) { banner('称号「' + t[1] + '」', 'mi'); setTimeout(() => sfx('jp'), 200); talk(S.pick || 'jan', 'big', 2); }
   save(); msBadge(); renderAch();
 }
@@ -2924,7 +2935,7 @@ const MSL = [[1e4, '1万'], [1e8, '1億'], [1e12, '1兆'], [1e16, '1京'], [1e20
 function msCheck() {
   if (S.ms == null) return; let hit = null;
   while (S.ms < MSL.length && S.money >= MSL[S.ms][0]) hit = MSL[S.ms++];
-  if (hit) { banner(`はじめての${hit[1]}！`, 'ms'); talk(S.pick || 'jan', 'big', 2); rainFx(hit[0] / 10); setTimeout(() => sfx('jp'), 150); buzz('big'); chestAdd(S.ms <= 1 ? 0 : S.ms <= 3 ? 1 : 2); save(); }
+  if (hit) { banner(`はじめての${hit[1]}！`, 'ms'); talk(S.pick || 'jan', 'big', 2); rainFx(hit[0] / 10); setTimeout(() => sfx('jp'), 150); buzz('fanfare'); chestAdd(S.ms <= 1 ? 0 : S.ms <= 3 ? 1 : 2); save(); }
 }
 // ---- 出す順番：おかえり→宝箱。シートや別の画面が開いている間は待つ ----
 let pumpT = 0, msWas = false;
@@ -2956,7 +2967,7 @@ renderer.setAnimationLoop(() => {
   if (winT > 0) { winT = Math.max(0, winT - dt); const c = $('winChip'), sec = Math.ceil(winT); c.hidden = !winT; if (c.dataset.s != sec) { c.dataset.s = sec; c.textContent = '勝ちっぱなし ' + sec; if (!winT && openSheet === 'shop') renderShop(); } }
   if (started && questOpen() && chDone() > (S.uraCh || 0)) { // 章をクリアしたら、裏ショップに新しい品が並んだことを知らせる
     const was = S.uraCh || 0; S.uraCh = chDone();
-    if (!S.uraOn) { S.uraOn = true; S.uraNew = true; ann('mane', 'あやしいお店が開いたみたい…'); ann('jan', 'のぞいてみようぜ'); sfx('win'); buzz('win'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
+    if (!S.uraOn) { S.uraOn = true; S.uraNew = true; ann('mane', 'あやしいお店が開いたみたい…'); ann('jan', 'のぞいてみようぜ'); sfx('win'); buzz('unlock'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
     else if ([...URA, ...TIX, ...HSTY, ...TAKA_ALL].some(x => x.ch > was && x.ch <= S.uraCh)) { S.uraNew = true; ann('jan', '裏ショップに新しい品だって！'); shopBadge(); if ($('shop').classList.contains('on')) renderShop(); }
     save(); }
   if (started && chDone() > (S.eqCh || 0)) { // 章をクリアすると装備が1つ手に入る。あきがあれば付ける

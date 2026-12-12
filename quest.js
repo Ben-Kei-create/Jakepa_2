@@ -1,4 +1,4 @@
-// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.28.0
+// ジャン・マネー クエスト（2Dドットのじゃんけんバトル） v0.28.1
 // game.js から api を受け取って動く。全120ステージ＝12章×10。いま遊べるのは第1章「いえ」から第6章「日本制覇・東」まで
 const $ = id => document.getElementById(id);
 const HANDS = ['rock', 'scissors', 'paper'];
@@ -4445,7 +4445,7 @@ export function questInit(api) {
     e.innerHTML = `${boss ? '<i class="warn">WARNING</i>' : ''}<div class="half h"><img alt="" src="${spriteURL(st && CHAPTERS[st.c].hi >= 10 ? 'hero11' : st && CHAPTERS[st.c].hi >= 9 ? 'hero10' : st && CHAPTERS[st.c].hi >= 8 ? 'hero9' : st && CHAPTERS[st.c].hi >= 7 ? 'hero8' : st && CHAPTERS[st.c].hi >= 6 ? 'hero7' : st && CHAPTERS[st.c].hi >= 5 ? 'hero6' : st && CHAPTERS[st.c].hi >= 4 ? 'hero5' : st && CHAPTERS[st.c].hi >= 3 ? 'hero4' : st && CHAPTERS[st.c].hi >= 2 ? 'hero3' : st && CHAPTERS[st.c].hi ? 'hero2' : 'hero', 8)}"></div><div class="half f"><img alt="" src="${spriteURL(S.foe, 8)}"></div><b>VS</b><span class="nm">${S.name}</span>`;
     e.hidden = false; void e.offsetWidth;
     api.sfx(boss ? 'lose' : 'call', true);
-    at(boss ? 1.35 : 0.25, () => { api.sfx('pon', true); shake(true); flash('gold'); api.buzz('tap'); });
+    at(boss ? 1.35 : 0.25, () => { api.sfx('pon', true); shake(true); flash('gold'); api.buzz('cP', 1); });
     at(out + 0.4, () => { e.hidden = true; e.innerHTML = ''; });
     return out + 0.15;
   }
@@ -4505,23 +4505,23 @@ export function questInit(api) {
     if (!st || st.busy || st.over) return;
     st.busy = true; hands(false); talkEnd(); api.sfx('tap', true);
     const f = foeHand();
-    at(0, () => { call('ジャン'); api.sfx('call', true); });
-    at(0.22, () => { call('ケン'); api.sfx('call', true); });
-    at(0.44, () => { call('ポン', 'pon'); api.sfx('pon', true); bubble('h', h); bubble('f', f); st.lines = 0.3; });
+    at(0, () => { call('ジャン'); api.sfx('call', true); api.buzz('cJ'); });
+    at(0.22, () => { call('ケン'); api.sfx('call', true); api.buzz('cK'); });
+    at(0.44, () => { call('ポン', 'pon'); api.sfx('pon', true); api.buzz('cP', 0.9); bubble('h', h); bubble('f', f); st.lines = 0.3; });
     at(0.8, () => resolve(h, f));
   }
   function resolve(h, f) {
     st.last2 = st.last; st.flast2 = st.flast; st.cnt[h]++; st.last = h; st.flast = f; st.fres = h === f ? 0 : beats(h, f) ? -1 : 1;
     const jitter = v => Math.max(1, Math.round(v * (0.9 + Math.random() * 0.2)));
-    if (h === f) { call('あいこ', 'small'); api.sfx('aiko', true); at(0.5, next); return; }
+    if (h === f) { call('あいこ', 'small'); api.sfx('aiko', true); api.buzz('aiko'); at(0.5, next); return; }
     if (beats(h, f)) {
-      const d = jitter(atk()) * (st.power ? 2 : 1); st.power = false; st.fhp -= d; st.fx.h.x = 1; st.fx.f.fl = 0.35; st.fx.f.sh = 0.3; pop('f', '-' + d, 'hit'); api.sfx('win', true); api.buzz('tap'); shake(false); flash(''); sparks('f', '#ffd23f', 14); hpHit('foe');
+      const d = jitter(atk()) * (st.power ? 2 : 1); st.power = false; st.fhp -= d; st.fx.h.x = 1; st.fx.f.fl = 0.35; st.fx.f.sh = 0.3; pop('f', '-' + d, 'hit'); api.sfx('win', true); api.buzz('hit'); shake(false); flash(''); sparks('f', '#ffd23f', 14); hpHit('foe');
     } else {
       if (st.guard) { st.guard = false; $('qGuard').hidden = true; pop('h', 'ふせいだ', 'heal'); api.sfx('aiko', true); }
-      else { const d = jitter(st.S.atk); st.hp -= d; st.fx.f.x = 1; st.fx.h.fl = 0.35; st.fx.h.sh = 0.3; pop('h', '-' + d, 'hurt'); api.sfx('lose', true); api.buzz('tap'); shake(true); flash('red'); sparks('h', '#ff6a6a', 10); hpHit('me'); }
+      else { const d = jitter(st.S.atk); st.hp -= d; st.fx.f.x = 1; st.fx.h.fl = 0.35; st.fx.h.sh = 0.3; pop('h', '-' + d, 'hurt'); api.sfx('lose', true); api.buzz('hurt'); shake(true); flash('red'); sparks('h', '#ff6a6a', 10); hpHit('me'); }
     }
     bars();
-    if (st.fhp <= 0) { st.over = true; at(0.35, () => { call('げきは', 'ko'); flash('gold'); shake(true); sparks('f', '#ffffff', 26); api.buzz('big'); }); at(1.3, win); return; }
+    if (st.fhp <= 0) { st.over = true; at(0.35, () => { call('げきは', 'ko'); flash('gold'); shake(true); sparks('f', '#ffffff', 26); api.buzz('ko'); }); at(1.3, win); return; }
     if (st.hp <= 0) { st.over = true; at(0.7, lose); return; }
     if (st.S.mid && !st.midSaid && st.fhp <= st.fmax / 2) { st.midSaid = true; at(0.4, () => talkLine(st.S.mid)); }
     at(0.5, next);
@@ -4537,13 +4537,13 @@ export function questInit(api) {
       const ratio = api.perRound ? g0 / api.perRound() : 60, tier = S.boss ? 3 : ratio >= 120 ? 2 : ratio >= 30 ? 1 : 0;
       result(true, [`<b class="qgold" id="qGoldN">+${api.fmt(g0)}J</b>`, first ? `勇者 Lv${lv0} → <b>Lv${tot()}</b>` : '', first && S.item ? `${ITEMS[S.item[0]].icon} ${ITEMS[S.item[0]].name} ×${S.item[1]}` : ''].filter(Boolean), {g: g0, tier});
     });
-    api.sfx('win', true); api.buzz('big');
+    api.sfx('win', true); api.buzz('clear');
   }
   function lose() {
     bubbleClear(); talk([st.S.lose], () => result(false, []));
   }
   // 広告を見たら、HPを満タンにして同じ相手と続きから
-  function revive() { $('qResult').hidden = true; st.hp = st.max; st.over = false; st.fx.h.fl = 0; call('ふっかつ', 'ko'); flash('gold'); api.sfx('win', true); api.buzz('win'); at(0.6, next); }
+  function revive() { $('qResult').hidden = true; st.hp = st.max; st.over = false; st.fx.h.fl = 0; call('ふっかつ', 'ko'); flash('gold'); api.sfx('win', true); api.buzz('ok'); at(0.6, next); }
   function result(ok, lines, anim) {
     hands(false); const r = $('qResult'); r.hidden = false; r.classList.toggle('lose', !ok);
     $('qRTitle').textContent = ok ? (st.S.boss ? (st.c === CHAPTERS.length - 1 ? 'ぜんぶクリア！' : '第' + (st.c + 1) + '章 クリア！') : 'クリア！') : 'まけた……';
@@ -4579,13 +4579,13 @@ export function questInit(api) {
       if (tier >= 2) { const tag = document.createElement('div'); tag.className = 'qtag'; tag.textContent = tier >= 3 ? '超大もうけ！' : '大もうけ！'; el.parentElement.appendChild(tag); }
       late.forEach((d, i) => setTimeout(() => d.classList.add('in'), fast ? 0 : 160 + i * 220));
       setTimeout(() => btns.classList.remove('wait'), fast ? 0 : 200 + late.length * 220);
-      api.sfx(tier >= 2 ? 'fever' : 'win', true); api.buzz(tier >= 1 ? 'big' : 'win'); if (tier >= 2) { shake(true); flash('gold'); }
+      api.sfx(tier >= 2 ? 'fever' : 'win', true); api.buzz(tier >= 2 ? 'jackpot' : tier >= 1 ? 'big' : 'win'); if (tier >= 2) { shake(true); flash('gold'); }
       r.removeEventListener('pointerdown', skip); };
     const skip = e => { if (e.target.closest('button')) return; end(); };
     r.addEventListener('pointerdown', skip);
     const step = now => { if (done) return; const k = Math.min(1, (now - t0) / 1000 / dur), e = 1 - (1 - k) ** 3;
       el.textContent = '+' + api.fmt(Math.floor(g * e)) + 'J'; el.style.transform = `scale(${1 + 0.25 * e * (tier + 1) / 4})`;
-      if (now - lastTick > 85 - tier * 15 && k < 1) { lastTick = now; api.sfx('coin', true); if (tier >= 1) api.buzz('tap'); }
+      if (now - lastTick > 85 - tier * 15 && k < 1) { lastTick = now; api.sfx('coin', true); if (tier >= 1) api.buzz('coin'); }
       if (k < 1) requestAnimationFrame(step); else { el.style.transform = ''; end(); } };
     requestAnimationFrame(step);
   }

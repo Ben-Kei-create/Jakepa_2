@@ -18,6 +18,7 @@ struct GameView: UIViewRepresentable {
         // セーブはアプリ自身のファイルにも写す（下の SaveStore）。WebView の localStorage だけだと、
         // アップデートや端末の空き容量しだいで消えることがあるため。起動時はファイルの分をゲームに渡す
         config.userContentController.add(SaveStore.shared, name: "save")
+        config.userContentController.add(HapticBridge.shared, name: "haptic")   // 振動（Haptics.swift）
         config.userContentController.addUserScript(SaveStore.shared.bootScript())
 
         let web = WKWebView(frame: .zero, configuration: config)
