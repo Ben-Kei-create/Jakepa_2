@@ -1,4 +1,4 @@
-// ジャン・マネー 試作 v0.20.0
+// ジャン・マネー 試作 v0.21.0
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -511,6 +511,7 @@ function topTier() { const c = counts(); let t = -1; c.forEach((n, i) => { if (n
 const have = () => Math.min(S.money, Math.floor(shown));
 let haveWas = -1;
 function stepMoney(dt) {
+  if (S.money > (S.runMax || 0)) { const was = S.runMax || 0; S.runMax = S.money; if (was < STAR_AT && S.money >= STAR_AT) { toast('転生できるようになりました'); shopBadge(); } }
   if (shown !== S.money) { const d = S.money - shown; shown += Math.abs(d) < 1 ? d : d * Math.min(1, dt * 8); if (Math.abs(S.money - shown) < 0.5) shown = S.money; $('money').textContent = fmt(shown); }
   const h = have(); if (h !== haveWas) { haveWas = h; shopBadge(); syncShop(); }
 }
@@ -599,6 +600,31 @@ function adReward(why) { return adShow('reward', why); }
 // 見ると5分間、もらえるお金が2倍
 const boostLeft = () => Math.max(0, ((S.boostEnd || 0) - Date.now()) / 1000);
 const boostMul = () => boostLeft() > 0 ? 2 : 1;
+// ================= 転生：お金と強化を最初に戻すかわりに、ずっと効く★をもらう =================
+// ★1つで稼ぎ+25%。この回にいちばん持っていた額（runMax）で★の数が決まる。1兆Jから転生できる
+const STAR_AT = 1e12;
+const starGain = () => (S.runMax || 0) < STAR_AT ? 0 : Math.floor(2 * (S.runMax / STAR_AT) ** 0.4);
+const starMul = () => 1 + 0.25 * (S.star || 0);
+const incMul = () => starMul() * boostMul();
+let starArm = false;
+function starRow() {
+  if (!(S.star || S.runMax >= STAR_AT || devOn)) return '';
+  const g = starGain(), now = starMul(), next = 1 + 0.25 * ((S.star || 0) + g), f = v => '×' + (Math.round(v * 100) / 100);
+  return `<div class="row star${starArm ? ' arm' : ''}"><div><h3>転生<span>★${S.star || 0}</span></h3><p>${g ? `${f(now)} → <b>${f(next)}</b>` : `<b>${f(now)}</b>`}</p></div>` +
+    `<button class="buy${g ? '' : ' max'}" data-star="1" ${g ? '' : 'disabled'} aria-label="転生する">${g ? (starArm ? 'もう一度' : `★+${g}`) : fmt(STAR_AT) + 'J'}</button></div>`;
+}
+function rebirth() {
+  const g = starGain(); if (!g) return;
+  if (!starArm) { starArm = true; sfx('tap'); renderShop(); return; }
+  starArm = false; endEv(); endJp();
+  S.star = (S.star || 0) + g; S.rebirths = (S.rebirths || 0) + 1;
+  S.money = 0; S.runMax = 0; S.mult = 1; S.streak = 0; S.open = 10; S.up = {hero: S.up.hero || 0};
+  shown = 0; $('money').textContent = '0'; maxHit = maxShown = false;
+  rebuildQuiet(); checkBig(); save(); sheet(null); hud();
+  stamp('win', '転生！', `★${S.star}・×${Math.round(starMul() * 100) / 100}`); rainFx(1e15); burst(0, 18, 1e15); sfx('win'); buzz('big');
+  for (const k in chars) poseStart(k, true);
+  if (typeof achCheck === 'function') achCheck();
+}
 function boostUi() {
   const b = $('adBoost'), l = boostLeft(), on = S.rounds >= AD_NEW / 2 || devOn;
   b.hidden = !on; if (!on) return;
@@ -674,7 +700,7 @@ function round() {
   };
   const settle = (s, hj, hm) => {
     // ファイトマネーは、どちらかを選んでいるときだけ入る
-    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * pk('fight', 1) * (hj === hm ? uv('aikoFight') : 1) * boostMul()) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
+    const fight = myPick ? Math.floor(uv('fight') * uv('fightMul') * pk('fight', 1) * (hj === hm ? uv('aikoFight') : 1) * incMul()) : 0; if (fight) { S.money += fight; spill(fight, 0, 'jan'); }
     if (myPick && Math.random() < uv('rain') + pk('rain', 0)) { const r = uv('prize') * 10; S.money += r; spill(r, 0, myPick); gainPop(r, true); rainFx(r); toast(TIERS[fxTier(r / 10)].name + 'の雨！ +' + fmt(r) + 'J'); }
     if (hj === hm) {
       aiko++; hud(true); sfx('aiko'); gainPop(fight); if (myPick) dly('aiko');
@@ -690,11 +716,11 @@ function round() {
     else if (myPick === win) {
       S.streak++; S.best = Math.max(S.best, S.streak);
       const crit = Math.random() < uv('crit') + pk('crit', 0) + (rCh === 'geki' ? 0.4 : 0); jpHit = !jp && S.rounds >= 20 && Math.random() < (crit ? 0.06 : 0.006) * (rCh === 'geki' ? 5 : 1); const fm = fevMul(); const tendB = mine === S.tend ? uv('tendBonus') : 1, ten = S.streak % 10 === 0 ? uv('streak10') : 1;
-      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * pk('prize', 1) * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') + pk('critMul', 0) : 1) * (jpHit ? 30 : 1) * fm * boostMul());
+      const hmul = handMul(), prize = Math.floor(uv('prize') * uv('prizeMul') * pk('prize', 1) * S.mult * am * tendB * ten * hmul * (crit ? uv('critMul') + pk('critMul', 0) : 1) * (jpHit ? 30 : 1) * fm * incMul());
       S.money += prize;
       S.mult = Math.min(capTotal(), Math.round((S.mult + uv('growth') + pk('growth', 0)) * 100) / 100);
       spill(prize, spots[win].x, win); burst(spots[win].x, Math.min(18, 8 + S.streak * 2), prize);
-      const sub = [fm > 1 ? `フィーバー×${fm}` : '', boostMul() > 1 ? 'ブースト×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
+      const sub = [fm > 1 ? `フィーバー×${fm}` : '', S.star ? `★×${Math.round(starMul() * 100) / 100}` : '', boostMul() > 1 ? 'ブースト×2' : '', hmul > 1 ? (hmul > 2 ? `ロボの手×${hmul}` : '両手×2') : '', am > 1 ? `あいこ×${am}` : '', ten > 1 ? `10連勝×${ten}` : '', tendB > 1 ? `得意の手×${Math.round(tendB * 10) / 10}` : ''].filter(Boolean).join('・');
       say(''); if (jpHit) { stamp('win', '超大当たり！', ['×30', sub].filter(Boolean).join('・')); startJp(); } else stamp('win', crit ? '大当たり！' : '当たり！', sub); gainPop(prize + fight); sfx('win'); buzz(crit || ten > 1 ? 'big' : 'win'); setTimeout(() => sfx('coin'), 250);
       dly('win'); dly('streak', S.streak); if (crit) dly('crit'); if (rCh) dly('chance');
     } else {
@@ -724,7 +750,7 @@ function renderShop() {
   if (shopTab === 'ura') return renderUra();
   const h = have();
   // 解放ずみ＋その下に鍵付きを10個
-  $('shopList').innerHTML = UP.slice(0, Math.min(UP.length, S.open + 10)).map((u, i) => {
+  $('shopList').innerHTML = starRow() + UP.slice(0, Math.min(UP.length, S.open + 10)).map((u, i) => {
     const l = lv(u.k);
     if (i >= S.open) {
       const top = i === S.open, p = unlockPrice(i);
@@ -771,6 +797,7 @@ $('tabMain').addEventListener('click', () => { if (shopTab === 'main') return; s
 $('tabUra').addEventListener('click', () => { if (!uraOpen()) { sfx('tap'); toast('まだ開いていません'); return; } if (shopTab === 'ura') return; shopTab = 'ura'; if (S.uraNew) { S.uraNew = false; save(); shopBadge(); } sfx('tap'); renderShop(); $('shopList').scrollTop = 0; });
 $('shopList').addEventListener('click', e => {
   const b = e.target.closest('.buy'); if (!b || b.disabled) return;
+  if (b.dataset.star) { rebirth(); return; }
   if (b.dataset.use) { useTix(b.dataset.use); return; }
   if (b.dataset.hu) { S.hs.use = b.dataset.hu; sfx('tap'); save(); renderShop(); return; }
   if (b.dataset.hk) { const it = HSTY.find(x => x.k === b.dataset.hk); if (!it || S.hs.own[it.k] || have() < it.p || chLock(it)) return;
@@ -861,7 +888,7 @@ const heroEarn = () => U('hero').val(Q.total());
 const QUEST_SEC = 5;
 let questT = 0;
 function questEarn() {
-  const g = Math.floor(heroEarn() * boostMul()); if (g < 1) return;
+  const g = Math.floor(heroEarn() * incMul()); if (g < 1) return;
   S.money += g; spill(g, 0, S.pick); save();
   const from = $('questBtn').getBoundingClientRect(), to = document.querySelector('.wallet').getBoundingClientRect();
   const f = document.createElement('div'); f.className = 'qfly'; f.textContent = '⚔️+' + fmt(g) + 'J'; document.body.appendChild(f);
@@ -1007,7 +1034,7 @@ function welcomeBack() {
   if (!hadSave) return;
   const away = Math.max(0, (Date.now() - S.last) / 1000); if (away < 5 && (!S.pend || $('modal').classList.contains('on'))) return;
   const per = 3.45 * uv('speed'), maxH = uv('away'), sec = Math.min(away, maxH * 3600), rounds = Math.max(1, Math.floor(sec / per));
-  const gain = away < 5 ? 0 : Math.max(1, Math.floor(rounds * uv('fight') * uv('fightMul') * uv('awayRate')));
+  const gain = away < 5 ? 0 : Math.max(1, Math.floor(rounds * uv('fight') * uv('fightMul') * uv('awayRate') * starMul()));
   // 受け取る前にまた閉じても消えないよう、まだ受け取っていない分は保存しておき、次に開いたとき足して出す
   S.pend = (S.pend || 0) + gain; S.last = Date.now(); save();
   const all = S.pend;
